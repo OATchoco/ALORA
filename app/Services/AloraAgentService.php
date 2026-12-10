@@ -88,7 +88,7 @@ class AloraAgentService
                 'fuzzy' => null,
                 'message' => "Access Denied (Pre-Retrieval RBAC): Your role ({$user->roleLabel()}) is restricted to scopes ["
                     .implode(', ', $user->allowedPolicyScopes())
-                    ."]. Employee compensation records require `hr_admin` clearance. This request was blocked BEFORE querying MySQL and has been recorded in the audit log.",
+                    ."]. Employee compensation records require hr_admin clearance. This request was blocked BEFORE querying MySQL and has been recorded in the audit log.",
                 'table' => null,
                 'citations' => [],
                 'action_request_id' => null,
@@ -279,7 +279,7 @@ class AloraAgentService
             'rbac_scope_checked' => $scopeChecked,
             'rbac_allowed' => true,
             'fuzzy' => $fuzzy,
-            'message' => "Tier 1 Autonomous Execution Complete: Scheduled ".($employees->count() * 5)." weekday shifts for {$department->name} (week starting {$nextMonday->format('d M Y')}) and committed directly to MySQL `shifts` table. Sample Monday assignments:",
+            'message' => "Tier 1 Autonomous Execution Complete: Scheduled ".($employees->count() * 5)." weekday shifts for {$department->name} (week starting {$nextMonday->format('d M Y')}) and committed directly to MySQL shifts table. Sample Monday assignments:",
             'table' => [
                 'headers' => ['Code', 'Employee', 'Start Date', 'Shift', 'Hours', 'Break'],
                 'rows' => $createdRows,
@@ -425,7 +425,7 @@ class AloraAgentService
                 'rbac_scope_checked' => $scopeChecked,
                 'rbac_allowed' => false,
                 'fuzzy' => null,
-                'message' => "Access Denied (Pre-Retrieval RBAC): Payroll drafting is strictly restricted to `hr_admin`. Your role ({$user->roleLabel()}) cannot access payroll calculation tools. Logged to audit trail.",
+                'message' => "Access Denied (Pre-Retrieval RBAC): Payroll drafting is strictly restricted to hr_admin. Your role ({$user->roleLabel()}) cannot access payroll calculation tools. Logged to audit trail.",
                 'table' => null,
                 'citations' => [],
                 'action_request_id' => null,
@@ -531,7 +531,7 @@ class AloraAgentService
             'rbac_scope_checked' => $scopeChecked,
             'rbac_allowed' => true,
             'fuzzy' => $fuzzy,
-            'message' => "Tier 3 Human-Only Escalation (Action #{$actionRequest->id}): Simulated payroll draft for {$payPeriod} (Total Net: RM ".number_format($totalNet, 2).") has been saved to `payroll_drafts` and LOCKED in the HR Admin HITL Queue. ALORA never executes live payment disbursement.",
+            'message' => "Tier 3 Human-Only Escalation (Action #{$actionRequest->id}): Simulated payroll draft for {$payPeriod} (Total Net: RM ".number_format($totalNet, 2).") has been saved to payroll_drafts and LOCKED in the HR Admin HITL Queue. ALORA never executes live payment disbursement.",
             'table' => [
                 'headers' => ['Code', 'Employee', 'Base (RM)', 'Allow + Encash', 'Deductions (EPF/SOCSO/Late)', 'Net Draft (RM)'],
                 'rows' => array_slice($previewRows, 0, 8),

@@ -190,4 +190,27 @@ class DashboardController extends Controller
 
         return back()->with('status', "Action #{$actionRequest->id} rejected with comment.");
     }
+
+    public function destroyAction(Request $request, ActionRequest $actionRequest): RedirectResponse
+    {
+        if (in_array($actionRequest->status, ['pending_approval', 'pending_hitl'], true)) {
+            return back()->with('error', 'Approve or reject pending HITL actions before removing them from history.');
+        }
+
+        $id = $actionRequest->id;
+        $title = $actionRequest->title;
+        $actionRequest->delete();
+
+        AuditLog::create([
+            'user_id' => $request->user()->id,
+            'event_type' => 'crud_action_deleted',
+            'user_role' => $request->user()->role,
+            'intent' => 'action_request_crud',
+            'rbac_scope_checked' => 'hr_admin',
+            'status' => 'executed',
+            'details' => "Archived/deleted processed Action #{$id} ({$title}).",
+        ]);
+
+        return back()->with('status', "Processed Action #{$id} removed from history.");
+    }
 }

@@ -34,9 +34,11 @@ class AuditLogController extends Controller
         }
 
         $logs = $query->paginate(15)->withQueryString();
+        $eventTypes = AuditLog::query()->select('event_type')->distinct()->orderBy('event_type')->pluck('event_type');
 
         return view('audit.index', [
             'logs' => $logs,
+            'eventTypes' => $eventTypes,
             'filters' => $request->only(['event_type', 'user_role', 'status', 'search']),
         ]);
     }

@@ -1,160 +1,319 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full bg-slate-50">
+<html lang="en" class="h-full bg-[#ffffff]">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'ALORA — AI-Powered HR Agent')</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"OTSono"', '"Inter"', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+                    },
+                    colors: {
+                        lime: {
+                            electric: '#beff50',
+                        },
+                        ink: '#14140f',
+                        parchment: '#f5f5eb',
+                        ash: '#d2d2c8',
+                        graphite: '#6e6e64',
+                        charcoal: '#30302a',
+                        stone: '#919183',
+                        smoke: '#b9b9b7',
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        :root {
+            --color-electric-lime: #beff50;
+            --color-off-black-ink: #14140f;
+            --color-off-white-canvas: #f5f5eb;
+            --color-pure-white: #ffffff;
+            --color-ash: #d2d2c8;
+            --color-graphite: #6e6e64;
+            --color-deep-charcoal: #30302a;
+            --color-stone: #919183;
+            --color-smoke: #b9b9b7;
+            --font-otsono: 'OTSono', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+            --radius-tags: 9999px;
+            --radius-cards: 28px;
+            --radius-inner: 18px;
+            --radius-pills: 9999px;
+            --radius-inputs: 8px;
+            --radius-buttons: 28px;
+        }
+        body {
+            font-family: var(--font-otsono);
+            font-weight: 400;
+            color: var(--color-off-black-ink);
+            background-color: var(--color-pure-white);
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
+        /* Flat tactile range slider matching DESIGN.md */
+        input[type="range"].alora-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            border-radius: 9999px;
+            background: #d2d2c8;
+        }
+        input[type="range"].alora-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 22px;
+            height: 22px;
+            border-radius: 9999px;
+            background: #beff50;
+            border: 2px solid #14140f;
+            cursor: pointer;
+            transition: transform 150ms ease;
+        }
+        input[type="range"].alora-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.08);
+        }
+        input[type="range"].alora-slider:focus-visible {
+            outline: 2px solid #14140f;
+            outline-offset: 4px;
+        }
+    </style>
 </head>
-<body class="h-full text-slate-800 antialiased">
-<div class="min-h-screen flex">
-    <!-- Sidebar -->
-    <aside class="w-72 bg-slate-900 text-slate-100 flex flex-col shrink-0">
-        <div class="px-6 py-5 border-b border-slate-800">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-emerald-500 flex items-center justify-center font-bold text-white shadow">
-                    A
-                </div>
-                <div>
-                    <div class="font-bold text-lg tracking-tight leading-none">ALORA HR</div>
-                    <div class="text-xs text-slate-400 mt-1">Fuzzy Autonomy &amp; RBAC-RAG</div>
-                </div>
-            </div>
-        </div>
+<body class="min-h-screen flex flex-col bg-[#ffffff] text-[#14140f] font-normal antialiased selection:bg-[#beff50] selection:text-[#14140f]">
+<a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-5 focus:py-2.5 focus:rounded-full focus:bg-[#beff50] focus:text-[#14140f] focus:text-[14px] focus:font-medium">
+    Skip to main content
+</a>
 
-        <!-- Current User & Role Badge -->
-        @auth
+@auth
+@php
+    $user = auth()->user();
+    $roleTagClass = match($user->role) {
+        'hr_admin' => 'bg-[#14140f] text-[#beff50]',
+        'manager'  => 'bg-[#f5f5eb] text-[#14140f] border border-[#14140f]',
+        default    => 'bg-[#beff50] text-[#14140f]',
+    };
+@endphp
+
+<!-- Editorial Single Top Bar -->
+<header class="sticky top-0 z-30 bg-[#ffffff] border-b border-[#d2d2c8]">
+    <div class="max-w-[1200px] mx-auto px-5 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
+        <!-- Typographic Wordmark -->
+        <div class="flex items-center gap-6">
+            <a href="{{ route('chat.index') }}"
+               class="text-[24px] font-medium tracking-[-0.03em] text-[#14140f] leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] rounded-[8px]">
+                ALORA
+            </a>
+
+            <!-- Primary Ghost Text Nav Links -->
             @php
-                $user = auth()->user();
-                $roleColors = [
-                    'hr_admin' => 'bg-rose-500/20 text-rose-300 border-rose-500/40',
-                    'manager' => 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-                    'staff' => 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-                ];
-                $badgeClass = $roleColors[$user->role] ?? 'bg-slate-700 text-slate-200 border-slate-600';
+                $isCrudRoute = request()->routeIs('employees.*', 'policies.*', 'shifts.*', 'attendance.*', 'departments.*');
+                $hrRecordsHome = ($user->isManager() || $user->isHrAdmin()) ? route('employees.index') : route('policies.index');
             @endphp
-            <div class="px-5 py-4 border-b border-slate-800 bg-slate-900/60">
-                <div class="flex items-center justify-between gap-2">
-                    <div class="text-sm font-semibold truncate">{{ $user->name }}</div>
-                    <span class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full border {{ $badgeClass }}">
-                        {{ $user->roleLabel() }}
-                    </span>
-                </div>
-                <div class="text-xs text-slate-400 mt-1 truncate">{{ $user->job_title ?? $user->email }}</div>
-                <div class="text-[11px] text-slate-500 mt-1.5">
-                    Scopes: <span class="text-slate-300 font-mono">{{ implode(', ', $user->allowedPolicyScopes()) }}</span>
-                </div>
-            </div>
-
-            <!-- Navigation -->
-            <nav class="flex-1 px-3 py-4 space-y-1">
+            <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-6">
                 <a href="{{ route('chat.index') }}"
-                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition {{ request()->routeIs('chat.*') ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
-                    <span>RBAC-RAG Agent Chat</span>
+                   aria-current="{{ request()->routeIs('chat.*') ? 'page' : 'false' }}"
+                   class="py-1 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ request()->routeIs('chat.*') ? 'text-[#14140f] border-b border-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
+                    Agent Chat
                 </a>
-
                 <a href="{{ route('dashboard') }}"
-                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition {{ request()->routeIs('dashboard') ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
-                    <span>HR Dashboard &amp; HITL</span>
+                   aria-current="{{ request()->routeIs('dashboard') ? 'page' : 'false' }}"
+                   class="py-1 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ request()->routeIs('dashboard') ? 'text-[#14140f] border-b border-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
+                    HR Dashboard
                 </a>
-
+                <a href="{{ $hrRecordsHome }}"
+                   aria-current="{{ $isCrudRoute ? 'page' : 'false' }}"
+                   class="py-1 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ $isCrudRoute ? 'text-[#14140f] border-b border-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
+                    HR Records
+                </a>
                 <a href="{{ route('fuzzy.index') }}"
-                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition {{ request()->routeIs('fuzzy.*') ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
-                    <span>Fuzzy Logic Simulator</span>
+                   aria-current="{{ request()->routeIs('fuzzy.*') ? 'page' : 'false' }}"
+                   class="py-1 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ request()->routeIs('fuzzy.*') ? 'text-[#14140f] border-b border-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
+                    Fuzzy Simulator
                 </a>
-
                 @if($user->isManager() || $user->isHrAdmin())
                     <a href="{{ route('audit.index') }}"
-                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition {{ request()->routeIs('audit.*') ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                        <span>Audit Logs</span>
+                       aria-current="{{ request()->routeIs('audit.*') ? 'page' : 'false' }}"
+                       class="py-1 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ request()->routeIs('audit.*') ? 'text-[#14140f] border-b border-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
+                        Audit Logs
                     </a>
                 @else
-                    <div class="flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm text-slate-500 cursor-not-allowed" title="Restricted to Manager & HR Admin via RoleMiddleware">
-                        <span class="flex items-center gap-3">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                            <span>Audit Logs</span>
-                        </span>
-                        <span class="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">Locked</span>
-                    </div>
+                    <span class="py-1 text-[14px] font-normal text-[#919183] whitespace-nowrap select-none" aria-disabled="true" title="Restricted to Manager & HR Admin">
+                        Audit Logs · Locked
+                    </span>
                 @endif
             </nav>
+        </div>
 
-            <!-- Quick Role Switcher for Demo Testing -->
-            <div class="px-4 py-4 border-t border-slate-800 space-y-3">
-                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Quick Demo Role Switch</div>
-                <div class="grid grid-cols-3 gap-1.5">
-                    @foreach(['staff' => 'Staff', 'manager' => 'Manager', 'hr_admin' => 'HR Admin'] as $rKey => $rLabel)
-                        <form method="POST" action="{{ route('role.switch') }}">
-                            @csrf
-                            <input type="hidden" name="role" value="{{ $rKey }}">
-                            <button type="submit"
-                                class="w-full py-1.5 px-1 rounded text-[11px] font-semibold transition {{ $user->role === $rKey ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700' }}">
-                                {{ $rLabel }}
-                            </button>
-                        </form>
-                    @endforeach
-                </div>
+        <!-- Right Role Switcher + Sign Out -->
+        <div class="flex flex-wrap items-center gap-3">
+            <!-- Quick Demo Role Switcher Pills -->
+            <div class="hidden sm:flex items-center bg-[#f5f5eb] p-1 rounded-full border border-[#d2d2c8]" role="group" aria-label="Quick demo role switch">
+                @foreach(['staff' => 'Staff', 'manager' => 'Manager', 'hr_admin' => 'HR Admin'] as $rKey => $rLabel)
+                    <form method="POST" action="{{ route('role.switch') }}">
+                        @csrf
+                        <input type="hidden" name="role" value="{{ $rKey }}">
+                        <button type="submit"
+                                class="px-3 py-1 rounded-full text-[12px] font-medium whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ $user->role === $rKey ? 'bg-[#beff50] text-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
+                            {{ $rLabel }}
+                        </button>
+                    </form>
+                @endforeach
+            </div>
 
-                <form method="POST" action="{{ route('logout') }}">
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit"
+                        class="text-[14px] font-medium text-[#14140f] border-b border-[#14140f] pb-0.5 hover:opacity-70 transition-opacity whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
+                    Sign out
+                </button>
+            </form>
+
+            <!-- Mobile Nav Toggle -->
+            <button id="mobile-nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false"
+                    class="md:hidden px-3.5 py-1.5 rounded-full bg-[#f5f5eb] border border-[#d2d2c8] text-[12px] font-medium uppercase tracking-[0.1em] text-[#14140f] cursor-pointer">
+                Menu
+            </button>
+        </div>
+    </div>
+
+    <!-- Mobile Navigation Panel -->
+    <div id="mobile-nav-panel" class="hidden md:hidden border-t border-[#d2d2c8] bg-[#f5f5eb] px-5 py-4 space-y-3">
+        <nav class="flex flex-col gap-2">
+            <a href="{{ route('chat.index') }}" class="text-[15px] font-medium {{ request()->routeIs('chat.*') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">Agent Chat</a>
+            <a href="{{ route('dashboard') }}" class="text-[15px] font-medium {{ request()->routeIs('dashboard') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">HR Dashboard</a>
+            <a href="{{ $hrRecordsHome }}" class="text-[15px] font-medium {{ $isCrudRoute ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">HR Records (CRUD)</a>
+            <a href="{{ route('fuzzy.index') }}" class="text-[15px] font-medium {{ request()->routeIs('fuzzy.*') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">Fuzzy Simulator</a>
+            @if($user->isManager() || $user->isHrAdmin())
+                <a href="{{ route('audit.index') }}" class="text-[15px] font-medium {{ request()->routeIs('audit.*') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">Audit Logs</a>
+            @else
+                <span class="text-[15px] text-[#919183]">Audit Logs · Locked</span>
+            @endif
+        </nav>
+        <div class="pt-3 border-t border-[#d2d2c8] flex flex-wrap gap-2">
+            @foreach(['staff' => 'Staff', 'manager' => 'Manager', 'hr_admin' => 'HR Admin'] as $rKey => $rLabel)
+                <form method="POST" action="{{ route('role.switch') }}">
                     @csrf
-                    <button type="submit" class="w-full py-2 px-3 rounded-lg bg-slate-800 hover:bg-rose-600/80 text-xs font-medium text-slate-300 hover:text-white transition flex items-center justify-center gap-2">
-                        <span>Sign Out</span>
+                    <input type="hidden" name="role" value="{{ $rKey }}">
+                    <button type="submit" class="px-3.5 py-1.5 rounded-full text-[12px] font-medium {{ $user->role === $rKey ? 'bg-[#beff50] text-[#14140f]' : 'bg-[#ffffff] text-[#6e6e64] border border-[#d2d2c8]' }}">
+                        {{ $rLabel }}
                     </button>
                 </form>
-            </div>
-        @endauth
-    </aside>
-
-    <!-- Main Content -->
-    <div class="flex-1 flex flex-col min-w-0">
-        <!-- Top Header -->
-        <header class="bg-white border-b border-slate-200 px-8 py-4 flex items-center justify-between">
-            <div>
-                <h1 class="text-xl font-bold text-slate-900">@yield('heading', 'ALORA Workspace')</h1>
-                <p class="text-xs text-slate-500 mt-0.5">@yield('subheading', 'AI-Powered HR Agent System with Mamdani Fuzzy Logic Autonomy & Pre-Retrieval RBAC')</p>
-            </div>
-            <div class="flex items-center gap-3 text-xs">
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                    MySQL: alora_hr_mini
-                </span>
-                <span class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-medium">
-                    Simulated HR Data (RM)
-                </span>
-            </div>
-        </header>
-
-        <!-- Flash Messages -->
-        <main class="flex-1 p-8 max-w-7xl w-full mx-auto">
-            @if(session('status'))
-                <div class="mb-6 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-800 flex items-center justify-between">
-                    <span>{{ session('status') }}</span>
-                </div>
-            @endif
-            @if(session('error'))
-                <div class="mb-6 rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-800">
-                    {{ session('error') }}
-                </div>
-            @endif
-            @if($errors->any())
-                <div class="mb-6 rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-800">
-                    <ul class="list-disc list-inside space-y-1">
-                        @foreach($errors->all() as $err)
-                            <li>{{ $err }}</li>
-                        @endforeach
-                    </ul>
-                </div>
-            @endif
-
-            @yield('content')
-        </main>
+            @endforeach
+        </div>
     </div>
-</div>
+</header>
+
+<!-- Editorial Page Header Band -->
+<section class="border-b border-[#d2d2c8] bg-[#ffffff]">
+    <div class="max-w-[1200px] mx-auto px-5 sm:px-8 py-8 sm:py-10 flex flex-wrap items-end justify-between gap-6">
+        <div class="space-y-2.5 max-w-2xl">
+            <div class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">
+                @yield('eyebrow', 'ALORA HR GOVERNANCE SYSTEM')
+            </div>
+            <h1 class="text-[32px] sm:text-[40px] font-medium tracking-[-0.03em] leading-[1.06] text-[#14140f]">
+                @yield('heading', 'ALORA Workspace')
+            </h1>
+            <p class="text-[15px] sm:text-[16px] font-normal leading-[1.5] text-[#6e6e64]">
+                @yield('subheading', 'Mamdani Fuzzy Logic Autonomy Control & Pre-Retrieval RBAC-RAG.')
+            </p>
+        </div>
+
+        <!-- Active Identity & Scope Strip -->
+        <div class="bg-[#f5f5eb] rounded-[18px] px-5 py-3.5 flex flex-wrap items-center gap-3">
+            <div>
+                <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Active Operator</div>
+                <div class="text-[14px] font-medium text-[#14140f] mt-0.5">{{ $user->name }}</div>
+                <div class="text-[12px] font-normal text-[#6e6e64]">Scopes: {{ implode(' · ', $user->allowedPolicyScopes()) }}</div>
+            </div>
+            <span class="px-3 py-1 rounded-full text-[11px] font-medium uppercase tracking-[0.1em] whitespace-nowrap shrink-0 {{ $roleTagClass }}">
+                {{ $user->roleLabel() }}
+            </span>
+        </div>
+    </div>
+</section>
+@endauth
+
+<!-- Main Content Canvas -->
+<main id="main-content" class="flex-1 w-full max-w-[1200px] mx-auto px-5 sm:px-8 py-10 sm:py-12">
+    @if(session('status'))
+        <div role="status" class="mb-8 rounded-[18px] bg-[#beff50] px-6 py-4 text-[14px] font-medium text-[#14140f] flex items-center justify-between gap-3">
+            <span>{{ session('status') }}</span>
+            <span class="text-[10px] uppercase tracking-[0.1em] whitespace-nowrap shrink-0">Confirmed</span>
+        </div>
+    @endif
+    @if(session('error'))
+        <div role="alert" class="mb-8 rounded-[18px] bg-[#14140f] px-6 py-4 text-[14px] font-medium text-[#f5f5eb] flex items-center justify-between gap-3">
+            <span>{{ session('error') }}</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-[#beff50] text-[#14140f] text-[10px] uppercase tracking-[0.1em] whitespace-nowrap shrink-0">Restricted</span>
+        </div>
+    @endif
+    @if($errors->any())
+        <div role="alert" class="mb-8 rounded-[18px] bg-[#14140f] px-6 py-4 text-[14px] font-normal text-[#f5f5eb]">
+            <ul class="list-disc list-inside space-y-1">
+                @foreach($errors->all() as $err)
+                    <li>{{ $err }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    @yield('content')
+</main>
+
+<!-- Dark Inverted Editorial Footer (#14140f) -->
+<footer class="bg-[#14140f] text-[#f5f5eb] mt-16">
+    <div class="max-w-[1200px] mx-auto px-5 sm:px-8 py-14 grid sm:grid-cols-3 gap-10">
+        <div class="space-y-3">
+            <div class="text-[24px] font-medium tracking-[-0.03em] text-[#ffffff]">ALORA</div>
+            <p class="text-[14px] font-normal text-[#b9b9b7] leading-[1.5]">
+                AI-Powered HR Agent prototype combining deterministic Mamdani Fuzzy Logic Autonomy with Pre-Retrieval RBAC-RAG.
+            </p>
+        </div>
+        <div class="space-y-2.5">
+            <div class="text-[12px] font-medium uppercase tracking-[0.1em] text-[#d2d2c8]">Autonomy Tiers</div>
+            <ul class="space-y-1.5 text-[14px] text-[#f5f5eb]">
+                <li>Tier 1 (0–29) · Autonomous Execution</li>
+                <li>Tier 2 (30–59) · Draft for Approval</li>
+                <li>Tier 3 (60–100) · Human-Only HITL</li>
+            </ul>
+        </div>
+        <div class="space-y-2.5">
+            <div class="text-[12px] font-medium uppercase tracking-[0.1em] text-[#d2d2c8]">Database &amp; Safety</div>
+            <ul class="space-y-1.5 text-[14px] text-[#f5f5eb]">
+                <li>MySQL · alora_hr_mini (InnoDB)</li>
+                <li>100% Simulated MY HR Dataset (RM)</li>
+                <li>Unsafe-Action Target · 0.0%</li>
+            </ul>
+        </div>
+    </div>
+</footer>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const toggle = document.getElementById('mobile-nav-toggle');
+    const panel = document.getElementById('mobile-nav-panel');
+    if (toggle && panel) {
+        toggle.addEventListener('click', () => {
+            const isHidden = panel.classList.toggle('hidden');
+            toggle.setAttribute('aria-expanded', String(!isHidden));
+        });
+    }
+});
+</script>
 @stack('scripts')
 </body>
 </html>

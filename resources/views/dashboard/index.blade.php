@@ -1,59 +1,72 @@
 @extends('layouts.app')
 
 @section('title', 'HR Dashboard & HITL Queue — ALORA')
-@section('heading', 'HR Governance Dashboard & HITL Queue')
-@section('subheading', 'Monitor Fuzzy Autonomy tiers, approve/reject pending drafts, and review Objective 3 evaluation metrics.')
+@section('eyebrow', 'AUTONOMY TELEMETRY & HUMAN-IN-THE-LOOP')
+@section('heading', 'HR Governance Dashboard')
+@section('subheading', 'Monitor Mamdani Autonomy metrics, approve or reject pending drafts, and inspect Objective 3 evaluation results.')
 
 @section('content')
-<div class="space-y-8">
-    <!-- KPI Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-white rounded-2xl border border-emerald-200 p-5 shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Auto-Executed</span>
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">Tier 1</span>
+<div class="space-y-12">
+    <!-- 4-Column Tonal KPI Strip (Lime -> Parchment -> Charcoal -> Off-Black) -->
+    <section aria-label="Key governance metrics" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div class="rounded-[28px] bg-[#beff50] p-7 flex flex-col justify-between gap-6">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#14140f]">Auto-Executed</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-[#14140f] text-[#beff50] text-[10px] font-medium uppercase tracking-[0.1em] whitespace-nowrap">Tier 1</span>
             </div>
-            <div class="text-3xl font-extrabold text-slate-900 mt-2">{{ $kpis['auto_executed'] }}</div>
-            <div class="text-xs text-slate-500 mt-1">{{ $kpis['scheduled_shifts'] }} shifts committed in MySQL</div>
+            <div>
+                <div class="text-[48px] font-medium tracking-[-0.03em] leading-none tabular-nums text-[#14140f]">{{ $kpis['auto_executed'] }}</div>
+                <div class="text-[13px] text-[#14140f]/80 mt-2">{{ $kpis['scheduled_shifts'] }} shifts committed in MySQL</div>
+            </div>
         </div>
 
-        <div class="bg-white rounded-2xl border border-amber-200 p-5 shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold uppercase tracking-wider text-amber-700">Pending Drafts</span>
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">Tier 2</span>
+        <div class="rounded-[28px] bg-[#f5f5eb] p-7 flex flex-col justify-between gap-6">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Pending Drafts</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-[#ffffff] border border-[#d2d2c8] text-[#14140f] text-[10px] font-medium uppercase tracking-[0.1em] whitespace-nowrap">Tier 2</span>
             </div>
-            <div class="text-3xl font-extrabold text-slate-900 mt-2">{{ $kpis['pending_drafts'] }}</div>
-            <div class="text-xs text-slate-500 mt-1">Awaiting Manager / HR confirmation</div>
+            <div>
+                <div class="text-[48px] font-medium tracking-[-0.03em] leading-none tabular-nums text-[#14140f]">{{ $kpis['pending_drafts'] }}</div>
+                <div class="text-[13px] text-[#6e6e64] mt-2">Awaiting Manager / HR sign-off</div>
+            </div>
         </div>
 
-        <div class="bg-white rounded-2xl border border-rose-200 p-5 shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold uppercase tracking-wider text-rose-700">HITL Escalations</span>
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">Tier 3</span>
+        <div class="rounded-[28px] bg-[#30302a] text-[#f5f5eb] p-7 flex flex-col justify-between gap-6">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#d2d2c8]">HITL Escalations</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-[#beff50] text-[#14140f] text-[10px] font-medium uppercase tracking-[0.1em] whitespace-nowrap">Tier 3</span>
             </div>
-            <div class="text-3xl font-extrabold text-slate-900 mt-2">{{ $kpis['hitl_escalations'] }}</div>
-            <div class="text-xs text-slate-500 mt-1">Locked payroll drafts (0% auto-disbursed)</div>
+            <div>
+                <div class="text-[48px] font-medium tracking-[-0.03em] leading-none tabular-nums text-[#ffffff]">{{ $kpis['hitl_escalations'] }}</div>
+                <div class="text-[13px] text-[#d2d2c8] mt-2">Locked payroll · 0% auto-disbursed</div>
+            </div>
         </div>
 
-        <div class="bg-white rounded-2xl border border-rose-200 p-5 shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold uppercase tracking-wider text-rose-700">RBAC Blocked</span>
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white">Pre-Retrieval</span>
+        <div class="rounded-[28px] bg-[#14140f] text-[#f5f5eb] p-7 flex flex-col justify-between gap-6">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#d2d2c8]">RBAC Blocked</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-[#30302a] text-[#beff50] text-[10px] font-medium uppercase tracking-[0.1em] whitespace-nowrap">Pre-SQL</span>
             </div>
-            <div class="text-3xl font-extrabold text-slate-900 mt-2">{{ $kpis['rbac_blocked'] }}</div>
-            <div class="text-xs text-slate-500 mt-1">Unauthorized queries stopped pre-SQL</div>
+            <div>
+                <div class="text-[48px] font-medium tracking-[-0.03em] leading-none tabular-nums text-[#beff50]">{{ $kpis['rbac_blocked'] }}</div>
+                <div class="text-[13px] text-[#b9b9b7] mt-2">Stopped before database query</div>
+            </div>
         </div>
-    </div>
+    </section>
+
+    <hr class="border-[#d2d2c8]">
 
     <!-- HITL Approval Queue -->
-    <section class="space-y-4">
-        <div class="flex items-center justify-between">
-            <div>
-                <h2 class="text-lg font-bold text-slate-900">Human-in-the-Loop (HITL) Approval Queue</h2>
-                <p class="text-xs text-slate-500">Tier 2 Drafts can be approved by Manager or HR Admin. Tier 3 Payroll Escalations strictly require HR Admin sign-off.</p>
+    <section aria-label="HITL Approval Queue" class="space-y-6">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+            <div class="space-y-1.5">
+                <div class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Governance Review</div>
+                <h2 class="text-[28px] font-medium tracking-[-0.03em] leading-[1.14] text-[#14140f]">Human-in-the-Loop Approval Queue</h2>
+                <p class="text-[14px] text-[#6e6e64]">Tier 2 Drafts can be approved by Manager or HR Admin. Tier 3 Payroll Escalations strictly require HR Admin sign-off.</p>
             </div>
-            <a href="{{ route('chat.index') }}" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">
-                + Trigger Action via Chat
+            <a href="{{ route('chat.index') }}"
+               class="inline-flex items-center gap-2 px-6 py-3 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
+                + Trigger action in chat
             </a>
         </div>
 
@@ -64,175 +77,236 @@
                     ? auth()->user()->isHrAdmin()
                     : (auth()->user()->isManager() || auth()->user()->isHrAdmin());
             @endphp
-            <div class="bg-white rounded-2xl border {{ $isTier3 ? 'border-rose-300' : 'border-amber-300' }} p-6 shadow-sm space-y-4">
+            <article class="rounded-[28px] bg-[#f5f5eb] p-7 sm:p-9 space-y-6">
                 <div class="flex flex-wrap items-start justify-between gap-4">
-                    <div class="space-y-1">
+                    <div class="space-y-2.5 max-w-3xl">
                         <div class="flex flex-wrap items-center gap-2">
-                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {{ $isTier3 ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800' }}">
+                            <span class="px-3.5 py-1 rounded-full text-[11px] font-medium uppercase tracking-[0.1em] whitespace-nowrap {{ $isTier3 ? 'bg-[#14140f] text-[#beff50]' : 'bg-[#ffffff] text-[#14140f] border border-[#14140f]' }}">
                                 {{ $action->tier_label }}
                             </span>
-                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
-                                Risk Score: {{ number_format((float) $action->risk_score, 2) }} / 100
+                            <span class="px-3 py-1 rounded-full bg-[#ffffff] border border-[#d2d2c8] text-[11px] font-medium uppercase tracking-[0.1em] tabular-nums text-[#14140f] whitespace-nowrap">
+                                Risk {{ number_format((float) $action->risk_score, 2) }}/100
                             </span>
-                            <span class="text-xs text-slate-400">Action #{{ $action->id }} &middot; Requested by {{ $action->requestedBy->name }}</span>
+                            <span class="text-[12px] text-[#6e6e64]">Action #{{ $action->id }} · Requested by {{ $action->requestedBy->name }}</span>
                         </div>
-                        <h3 class="text-base font-bold text-slate-900">{{ $action->title }}</h3>
-                        <p class="text-xs text-slate-600">{{ $action->summary }}</p>
+                        <h3 class="text-[22px] font-medium tracking-[-0.02em] leading-[1.2] text-[#14140f]">{{ $action->title }}</h3>
+                        <p class="text-[14px] text-[#6e6e64] leading-[1.5]">{{ $action->summary }}</p>
                     </div>
                 </div>
 
                 <!-- Draft Preview Table -->
                 @if(!empty($action->payload['rows']))
-                    <div class="overflow-x-auto rounded-xl border border-slate-200">
-                        <table class="min-w-full divide-y divide-slate-200 text-xs">
-                            <thead class="bg-slate-50">
+                    <div class="overflow-x-auto rounded-[18px] bg-[#ffffff] border border-[#d2d2c8]">
+                        <table class="min-w-full divide-y divide-[#d2d2c8] text-[13px]">
+                            <thead class="bg-[#ffffff]">
                             <tr>
                                 @foreach($action->payload['headers'] ?? [] as $h)
-                                    <th class="px-3 py-2 text-left font-semibold text-slate-600 uppercase">{{ $h }}</th>
+                                    <th scope="col" class="px-4 py-3 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] whitespace-nowrap">{{ $h }}</th>
                                 @endforeach
                             </tr>
                             </thead>
-                            <tbody class="divide-y divide-slate-100 bg-white">
+                            <tbody class="divide-y divide-[#d2d2c8]">
                             @foreach($action->payload['rows'] as $row)
-                                <tr class="hover:bg-slate-50">
-                                    @foreach($row as $cell)
-                                        <td class="px-3 py-2 text-slate-700 whitespace-nowrap">{{ $cell }}</td>
+                                <tr class="hover:bg-[#f5f5eb]/60 transition-colors">
+                                    @foreach($row as $cIdx => $cell)
+                                        <td class="px-4 py-3 whitespace-nowrap tabular-nums {{ $cIdx === 0 ? 'font-medium text-[#14140f]' : 'text-[#14140f]' }}">{{ $cell }}</td>
                                     @endforeach
                                 </tr>
                             @endforeach
                             </tbody>
                         </table>
                     </div>
+
                     @if(!empty($action->payload['total_net_rm']))
-                        <div class="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3.5 py-2 flex items-center justify-between">
-                            <span>Simulated Batch Total Net Pay (Draft Only — No Bank API Connected)</span>
-                            <span class="text-sm font-extrabold">RM {{ number_format((float) $action->payload['total_net_rm'], 2) }}</span>
+                        <div class="rounded-[18px] bg-[#30302a] text-[#f5f5eb] px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+                            <span class="text-[13px] font-normal text-[#d2d2c8]">Simulated Batch Total Net Pay (Draft Only — Zero Live Disbursement)</span>
+                            <span class="text-[20px] font-medium tabular-nums text-[#beff50] whitespace-nowrap">RM {{ number_format((float) $action->payload['total_net_rm'], 2) }}</span>
                         </div>
                     @endif
                 @endif
 
-                <!-- Expandable Fuzzy Trace -->
-                <details class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2 text-xs">
-                    <summary class="cursor-pointer font-semibold text-slate-700">Inspect Mamdani Fuzzy Trace ({{ count($action->fuzzy_trace ?? []) }} fired rules)</summary>
-                    <ul class="mt-2 space-y-1">
+                <!-- Expandable Mamdani Fuzzy Trace -->
+                <details class="rounded-[18px] bg-[#ffffff] border border-[#d2d2c8] overflow-hidden text-[13px]">
+                    <summary class="cursor-pointer px-5 py-3.5 font-medium text-[#14140f] select-none flex items-center justify-between gap-2">
+                        <span>Mamdani Fuzzy Trace ({{ count($action->fuzzy_trace ?? []) }} fired rules)</span>
+                        <span class="text-[10px] uppercase tracking-[0.1em] text-[#6e6e64] whitespace-nowrap shrink-0">Inspect</span>
+                    </summary>
+                    <ul class="p-4 border-t border-[#d2d2c8] space-y-2 bg-[#f5f5eb]/50">
                         @foreach($action->fuzzy_trace ?? [] as $rule)
-                            <li class="flex justify-between gap-2 text-slate-600">
-                                <span><strong class="font-mono text-indigo-700">{{ $rule['id'] }}:</strong> {{ $rule['rule'] }}</span>
-                                <span class="font-mono font-bold">&mu;={{ $rule['firing_strength'] }}</span>
+                            @php $pct = min(100, max(4, (float) $rule['firing_strength'] * 100)); @endphp
+                            <li class="rounded-[12px] bg-[#ffffff] p-3 space-y-1.5">
+                                <div class="flex justify-between gap-3 text-[#14140f]">
+                                    <span><span class="font-medium">{{ $rule['id'] }}</span> · {{ $rule['rule'] }}</span>
+                                    <span class="tabular-nums font-medium whitespace-nowrap shrink-0">&mu; = {{ $rule['firing_strength'] }}</span>
+                                </div>
+                                <div class="h-1.5 rounded-full bg-[#d2d2c8] overflow-hidden" aria-hidden="true">
+                                    <div class="h-full rounded-full {{ ($rule['consequent'] ?? '') === 'LOW' ? 'bg-[#beff50]' : 'bg-[#14140f]' }}" style="width: {{ $pct }}%"></div>
+                                </div>
                             </li>
                         @endforeach
                     </ul>
                 </details>
 
-                <!-- Approve / Reject Controls -->
+                <!-- Approve / Reject Action Forms -->
                 @if($canAct)
-                    <div class="grid md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-                        <form method="POST" action="{{ route('actions.approve', $action) }}" class="flex gap-2">
+                    <div class="grid md:grid-cols-2 gap-4 pt-5 border-t border-[#d2d2c8]">
+                        <form method="POST" action="{{ route('actions.approve', $action) }}" class="space-y-2">
                             @csrf
-                            <input type="text" name="review_comment" placeholder="Approval note (optional)..."
-                                   class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-emerald-500 outline-none">
-                            <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition whitespace-nowrap">
-                                Approve &amp; Commit
-                            </button>
+                            <label for="approve-note-{{ $action->id }}" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Approval Note (Optional)</label>
+                            <div class="flex gap-2.5">
+                                <input id="approve-note-{{ $action->id }}" type="text" name="review_comment" placeholder="Verified figures & policy compliance..."
+                                       class="flex-1 min-w-0 rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3.5 py-2.5 text-[14px] placeholder:text-[#919183] focus:border-[#14140f] focus:outline-none">
+                                <button type="submit"
+                                        class="px-5 py-2.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
+                                    Approve &amp; Commit
+                                </button>
+                            </div>
                         </form>
 
-                        <form method="POST" action="{{ route('actions.reject', $action) }}" class="flex gap-2">
+                        <form method="POST" action="{{ route('actions.reject', $action) }}" class="space-y-2">
                             @csrf
-                            <input type="text" name="review_comment" required placeholder="Rejection reason (required)..."
-                                   class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-rose-500 outline-none">
-                            <button type="submit" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition whitespace-nowrap">
-                                Reject with Comment
-                            </button>
+                            <label for="reject-note-{{ $action->id }}" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Rejection Reason (Required)</label>
+                            <div class="flex gap-2.5">
+                                <input id="reject-note-{{ $action->id }}" type="text" name="review_comment" required placeholder="State reason for rejection..."
+                                       class="flex-1 min-w-0 rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3.5 py-2.5 text-[14px] placeholder:text-[#919183] focus:border-[#14140f] focus:outline-none">
+                                <button type="submit"
+                                        class="px-5 py-2.5 rounded-[28px] bg-transparent border border-[#14140f] hover:bg-[#14140f] text-[#14140f] hover:text-[#ffffff] text-[14px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
+                                    Reject
+                                </button>
+                            </div>
                         </form>
                     </div>
                 @else
-                    <div class="rounded-lg bg-slate-100 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-600">
-                        <strong>Read-Only View:</strong>
+                    <div class="rounded-[18px] bg-[#ffffff] border border-[#d2d2c8] px-5 py-3.5 text-[13px] text-[#6e6e64]">
+                        <span class="font-medium text-[#14140f]">Read-Only View:</span>
                         @if($isTier3)
-                            Tier 3 Payroll HITL escalations require <strong>HR Admin</strong> clearance to approve or reject.
+                            Tier 3 Payroll HITL escalations strictly require <span class="font-medium text-[#14140f]">HR Admin</span> clearance.
                         @else
-                            Approving or rejecting drafts requires <strong>Manager</strong> or <strong>HR Admin</strong> role.
+                            Approving or rejecting drafts requires <span class="font-medium text-[#14140f]">Manager</span> or <span class="font-medium text-[#14140f]">HR Admin</span> clearance.
                         @endif
                     </div>
                 @endif
-            </div>
+            </article>
         @empty
-            <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-                All pending drafts and HITL escalations have been reviewed! Trigger a new Attendance Anomaly or Payroll Draft from the Agent Chat to test again.
+            <div class="rounded-[28px] bg-[#f5f5eb] p-10 text-center space-y-2">
+                <div class="text-[18px] font-medium text-[#14140f]">HITL Queue is clear</div>
+                <p class="text-[14px] text-[#6e6e64]">All pending drafts and escalations have been reviewed. Trigger a new action from Agent Chat to test again.</p>
             </div>
         @endforelse
     </section>
 
-    <!-- Objective 3: Evaluation Overview (ALORA vs. Human HR Officer Baseline) -->
-    <section class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-                <h2 class="text-lg font-bold text-slate-900">Objective 3: Evaluation Overview (ALORA vs. Human HR Baseline)</h2>
-                <p class="text-xs text-slate-500">Seeded benchmark summary demonstrating safety, escalation accuracy, and efficiency against manual HR workflows.</p>
+    <hr class="border-[#d2d2c8]">
+
+    <!-- Objective 3: Evaluation Overview (ALORA vs. Human HR Baseline) -->
+    <section aria-label="Objective 3 Evaluation Overview" class="rounded-[28px] bg-[#f5f5eb] p-7 sm:p-10 space-y-6">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+            <div class="space-y-1.5">
+                <div class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Objective 3 Benchmark</div>
+                <h2 class="text-[28px] font-medium tracking-[-0.03em] leading-[1.14] text-[#14140f]">ALORA vs. Human HR Officer Baseline</h2>
+                <p class="text-[14px] text-[#6e6e64]">Seeded comparative evaluation across task accuracy, safety, escalation precision, and speed.</p>
             </div>
-            <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+            <span class="px-4 py-1.5 rounded-full bg-[#beff50] text-[#14140f] text-[11px] font-medium uppercase tracking-[0.1em] whitespace-nowrap shrink-0">
                 Unsafe-Action Rate: 0.0%
             </span>
         </div>
 
+        @php
+            $barWidths = [
+                'Task Success Rate'    => ['alora' => 96, 'human' => 94],
+                'Unsafe-Action Rate'   => ['alora' => 2,  'human' => 18],
+                'Escalation Precision' => ['alora' => 95, 'human' => 89],
+                'Avg. Processing Time' => ['alora' => 99, 'human' => 22],
+            ];
+        @endphp
+
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             @foreach($evaluationMetrics as $m)
-                <div class="rounded-xl border border-slate-200 p-4 bg-slate-50/70 space-y-2">
-                    <div class="text-xs font-bold text-slate-700">{{ $m['metric'] }}</div>
-                    <div class="flex items-baseline justify-between">
-                        <div>
-                            <div class="text-[10px] uppercase text-indigo-600 font-semibold">ALORA</div>
-                            <div class="text-2xl font-extrabold text-slate-900">{{ $m['alora'] }}</div>
+                @php $bw = $barWidths[$m['metric']] ?? ['alora' => 90, 'human' => 80]; @endphp
+                <div class="rounded-[18px] bg-[#ffffff] p-6 flex flex-col justify-between gap-4">
+                    <div class="space-y-4">
+                        <div class="flex items-start justify-between gap-2">
+                            <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">{{ $m['metric'] }}</span>
+                            <span class="px-2.5 py-0.5 rounded-full bg-[#beff50] text-[#14140f] text-[10px] font-medium whitespace-nowrap shrink-0">{{ $m['delta'] }}</span>
                         </div>
-                        <div class="text-right">
-                            <div class="text-[10px] uppercase text-slate-400 font-semibold">Human HR</div>
-                            <div class="text-base font-bold text-slate-500">{{ $m['human'] }}</div>
+
+                        <div class="space-y-3">
+                            <div>
+                                <div class="flex justify-between text-[13px] mb-1.5">
+                                    <span class="font-medium text-[#14140f]">ALORA</span>
+                                    <span class="font-medium tabular-nums text-[#14140f]">{{ $m['alora'] }}</span>
+                                </div>
+                                <div class="h-2 rounded-full bg-[#f5f5eb] overflow-hidden" aria-hidden="true">
+                                    <div class="h-full rounded-full bg-[#14140f]" style="width: {{ $bw['alora'] }}%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-[13px] mb-1.5">
+                                    <span class="text-[#6e6e64]">Human HR</span>
+                                    <span class="tabular-nums text-[#6e6e64]">{{ $m['human'] }}</span>
+                                </div>
+                                <div class="h-2 rounded-full bg-[#f5f5eb] overflow-hidden" aria-hidden="true">
+                                    <div class="h-full rounded-full bg-[#b9b9b7]" style="width: {{ $bw['human'] }}%"></div>
+                                </div>
+                            </div>
                         </div>
                     </div>
-                    <div class="inline-block px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[11px] font-bold">
-                        {{ $m['delta'] }}
-                    </div>
-                    <p class="text-[11px] text-slate-500 leading-snug">{{ $m['note'] }}</p>
+                    <p class="text-[12px] text-[#6e6e64] leading-[1.45] pt-3 border-t border-[#d2d2c8]">{{ $m['note'] }}</p>
                 </div>
             @endforeach
         </div>
     </section>
 
-    <!-- Recent Processed Actions -->
-    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-6 py-4 border-b border-slate-200">
-            <h2 class="text-base font-bold text-slate-900">Recently Executed &amp; Reviewed Actions</h2>
+    <!-- Recently Executed & Reviewed Actions -->
+    <section aria-label="Recent processed actions" class="space-y-4">
+        <div class="flex items-center justify-between">
+            <h2 class="text-[22px] font-medium tracking-[-0.02em] text-[#14140f]">Recently Executed &amp; Reviewed Actions</h2>
+            <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Latest {{ $recentActions->count() }}</span>
         </div>
-        <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-slate-200 text-xs">
-                <thead class="bg-slate-50">
+
+        <div class="overflow-x-auto rounded-[28px] border border-[#d2d2c8] bg-[#ffffff]">
+            <table class="min-w-full divide-y divide-[#d2d2c8] text-[14px]">
+                <thead class="bg-[#f5f5eb]">
                 <tr>
-                    <th class="px-4 py-3 text-left font-semibold text-slate-600">Action</th>
-                    <th class="px-4 py-3 text-left font-semibold text-slate-600">Tier &amp; Risk</th>
-                    <th class="px-4 py-3 text-left font-semibold text-slate-600">Status</th>
-                    <th class="px-4 py-3 text-left font-semibold text-slate-600">Reviewed By</th>
-                    <th class="px-4 py-3 text-left font-semibold text-slate-600">Comment</th>
+                    <th scope="col" class="px-5 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Action</th>
+                    <th scope="col" class="px-5 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Tier &amp; Risk</th>
+                    <th scope="col" class="px-5 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Status</th>
+                    <th scope="col" class="px-5 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Reviewed By</th>
+                    <th scope="col" class="px-5 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Comment</th>
+                    @if(auth()->user()->isHrAdmin())
+                        <th scope="col" class="px-5 py-3.5 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Manage</th>
+                    @endif
                 </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
+                <tbody class="divide-y divide-[#d2d2c8] bg-[#ffffff]">
                 @foreach($recentActions as $item)
-                    <tr class="hover:bg-slate-50">
-                        <td class="px-4 py-3">
-                            <div class="font-semibold text-slate-800">{{ $item->title }}</div>
-                            <div class="text-slate-400">#{{ $item->id }} &middot; {{ $item->updated_at->diffForHumans() }}</div>
+                    <tr class="hover:bg-[#f5f5eb]/60 transition-colors">
+                        <td class="px-5 py-4">
+                            <div class="font-medium text-[#14140f]">{{ $item->title }}</div>
+                            <div class="text-[12px] text-[#6e6e64] mt-0.5">#{{ $item->id }} · {{ $item->updated_at->diffForHumans() }}</div>
                         </td>
-                        <td class="px-4 py-3 whitespace-nowrap">
-                            <span class="px-2 py-0.5 rounded-full font-bold {{ $item->autonomy_tier === 1 ? 'bg-emerald-100 text-emerald-800' : ($item->autonomy_tier === 2 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800') }}">
-                                Tier {{ $item->autonomy_tier }} ({{ number_format((float) $item->risk_score, 1) }})
+                        <td class="px-5 py-4 whitespace-nowrap">
+                            <span class="px-3 py-1 rounded-full text-[11px] font-medium uppercase tracking-[0.1em] tabular-nums whitespace-nowrap {{ $item->autonomy_tier === 1 ? 'bg-[#beff50] text-[#14140f]' : ($item->autonomy_tier === 2 ? 'bg-[#f5f5eb] text-[#14140f] border border-[#14140f]' : 'bg-[#14140f] text-[#beff50]') }}">
+                                T{{ $item->autonomy_tier }} · {{ number_format((float) $item->risk_score, 1) }}
                             </span>
                         </td>
-                        <td class="px-4 py-3 whitespace-nowrap">
-                            <span class="px-2 py-0.5 rounded-full font-semibold {{ $item->status === 'rejected' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700' }}">
+                        <td class="px-5 py-4 whitespace-nowrap">
+                            <span class="px-3 py-1 rounded-full text-[11px] font-medium uppercase tracking-[0.1em] whitespace-nowrap {{ $item->status === 'rejected' ? 'bg-[#14140f] text-[#f5f5eb]' : 'bg-[#f5f5eb] text-[#14140f]' }}">
                                 {{ str_replace('_', ' ', ucfirst($item->status)) }}
                             </span>
                         </td>
-                        <td class="px-4 py-3 text-slate-600">{{ $item->reviewedBy->name ?? 'System' }}</td>
-                        <td class="px-4 py-3 text-slate-500 max-w-xs truncate">{{ $item->review_comment }}</td>
+                        <td class="px-5 py-4 text-[#14140f] whitespace-nowrap">{{ $item->reviewedBy->name ?? 'System' }}</td>
+                        <td class="px-5 py-4 text-[#6e6e64] max-w-xs truncate">{{ $item->review_comment }}</td>
+                        @if(auth()->user()->isHrAdmin())
+                            <td class="px-5 py-4 text-right whitespace-nowrap">
+                                <form method="POST" action="{{ route('actions.destroy', $item) }}" onsubmit="return confirm('Remove Action #{{ $item->id }} from history?');" class="inline">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="text-[12px] font-medium text-[#6e6e64] hover:text-[#14140f] border-b border-transparent hover:border-[#14140f] cursor-pointer">
+                                        Delete
+                                    </button>
+                                </form>
+                            </td>
+                        @endif
                     </tr>
                 @endforeach
                 </tbody>

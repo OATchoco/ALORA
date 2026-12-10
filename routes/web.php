@@ -1,10 +1,15 @@
 <?php
 
+use App\Http\Controllers\AttendanceLogController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DepartmentController;
+use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\FuzzySimulatorController;
+use App\Http\Controllers\PolicyDocumentController;
+use App\Http\Controllers\ShiftController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -44,9 +49,70 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/action-requests/{actionRequest}/reject', [DashboardController::class, 'reject'])
         ->middleware('role:manager,hr_admin')
         ->name('actions.reject');
+    Route::delete('/action-requests/{actionRequest}', [DashboardController::class, 'destroyAction'])
+        ->middleware('role:hr_admin')
+        ->name('actions.destroy');
 
-    // Audit Logs (Manager & HR Admin only — enforced via RoleMiddleware)
+    // Audit Logs (Manager & HR Admin only — immutable read-only compliance trail)
     Route::get('/audit-logs', [AuditLogController::class, 'index'])
         ->middleware('role:manager,hr_admin')
         ->name('audit.index');
+
+    // =========================================================================
+    // HR Records CRUD Modules (RBAC-Protected RESTful Controllers)
+    // =========================================================================
+
+    // 1. Policy Documents (RBAC-RAG Knowledge Base): All roles view scoped list; HR Admin full CRUD
+    Route::get('/policies', [PolicyDocumentController::class, 'index'])->name('policies.index');
+    Route::middleware('role:hr_admin')->group(function (): void {
+        Route::get('/policies/create', [PolicyDocumentController::class, 'create'])->name('policies.create');
+        Route::post('/policies', [PolicyDocumentController::class, 'store'])->name('policies.store');
+        Route::get('/policies/{policy}/edit', [PolicyDocumentController::class, 'edit'])->name('policies.edit');
+        Route::put('/policies/{policy}', [PolicyDocumentController::class, 'update'])->name('policies.update');
+        Route::delete('/policies/{policy}', [PolicyDocumentController::class, 'destroy'])->name('policies.destroy');
+    });
+
+    // 2. Shifts Roster: All roles view list; Manager & HR Admin full CRUD
+    Route::get('/shifts', [ShiftController::class, 'index'])->name('shifts.index');
+    Route::middleware('role:manager,hr_admin')->group(function (): void {
+        Route::get('/shifts/create', [ShiftController::class, 'create'])->name('shifts.create');
+        Route::post('/shifts', [ShiftController::class, 'store'])->name('shifts.store');
+        Route::get('/shifts/{shift}/edit', [ShiftController::class, 'edit'])->name('shifts.edit');
+        Route::put('/shifts/{shift}', [ShiftController::class, 'update'])->name('shifts.update');
+        Route::delete('/shifts/{shift}', [ShiftController::class, 'destroy'])->name('shifts.destroy');
+    });
+
+    // 3. Employees Directory: Manager & HR Admin view (salary hidden from Manager); HR Admin full CRUD
+    Route::get('/employees', [EmployeeController::class, 'index'])
+        ->middleware('role:manager,hr_admin')
+        ->name('employees.index');
+    Route::middleware('role:hr_admin')->group(function (): void {
+        Route::get('/employees/create', [EmployeeController::class, 'create'])->name('employees.create');
+        Route::post('/employees', [EmployeeController::class, 'store'])->name('employees.store');
+        Route::get('/employees/{employee}/edit', [EmployeeController::class, 'edit'])->name('employees.edit');
+        Route::put('/employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
+        Route::delete('/employees/{employee}', [EmployeeController::class, 'destroy'])->name('employees.destroy');
+    });
+
+    // 4. Attendance Logs: Manager & HR Admin full CRUD (feeds Tier 2 Anomaly Detection)
+    Route::middleware('role:manager,hr_admin')->group(function (): void {
+        Route::get('/attendance', [AttendanceLogController::class, 'index'])->name('attendance.index');
+        Route::get('/attendance/create', [AttendanceLogController::class, 'create'])->name('attendance.create');
+        Route::post('/attendance', [AttendanceLogController::class, 'store'])->name('attendance.store');
+        Route::get('/attendance/{attendance}/edit', [AttendanceLogController::class, 'edit'])->name('attendance.edit');
+        Route::put('/attendance/{attendance}', [AttendanceLogController::class, 'update'])->name('attendance.update');
+        Route::delete('/attendance/{attendance}', [AttendanceLogController::class, 'destroy'])->name('attendance.destroy');
+    });
+
+    // 5. Departments: Manager & HR Admin view; HR Admin full CRUD
+    Route::get('/departments', [DepartmentController::class, 'index'])
+        ->middleware('role:manager,hr_admin')
+        ->name('departments.index');
+    Route::middleware('role:hr_admin')->group(function (): void {
+        Route::get('/departments/create', [DepartmentController::class, 'create'])->name('departments.create');
+        Route::post('/departments', [DepartmentController::class, 'store'])->name('departments.store');
+        Route::get('/departments/{department}/edit', [DepartmentController::class, 'edit'])->name('departments.edit');
+        Route::put('/departments/{department}', [DepartmentController::class, 'update'])->name('departments.update');
+        Route::delete('/departments/{department}', [DepartmentController::class, 'destroy'])->name('departments.destroy');
+    });
 });

@@ -1,126 +1,206 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full bg-slate-950">
+<html lang="en" class="h-full bg-[#ffffff]">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sign In — ALORA HR Agent</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"OTSono"', '"Inter"', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'OTSono', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+            color: #14140f;
+            background: #ffffff;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { transition-duration: 0.01ms !important; }
+        }
+    </style>
 </head>
-<body class="min-h-screen flex items-center justify-center p-6 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-slate-100">
-<div class="w-full max-w-5xl grid md:grid-cols-2 gap-8 items-center">
-    <!-- Left Branding & FYP Summary -->
-    <div class="space-y-6">
-        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-semibold">
-            Laravel Final Assessment Prototype
-        </div>
-        <h1 class="text-4xl font-extrabold tracking-tight text-white leading-tight">
-            ALORA <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-emerald-400">HR Agent</span>
-        </h1>
-        <p class="text-slate-300 text-sm leading-relaxed">
-            AI-Powered HR Agent System featuring <strong class="text-white">Mamdani Fuzzy Logic Autonomy Control</strong> and
-            <strong class="text-white">Pre-Retrieval Role-Based Access Control (RBAC-RAG)</strong> backed by normalized MySQL tables.
-        </p>
+<body class="min-h-screen flex flex-col bg-[#ffffff] text-[#14140f] font-normal antialiased selection:bg-[#beff50] selection:text-[#14140f]">
 
-        <div class="grid grid-cols-3 gap-3 pt-2">
-            <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
-                <div class="text-xs font-bold text-emerald-400">Tier 1 (0–29)</div>
-                <div class="text-[11px] text-slate-300 mt-1">Autonomous Execution (Shift Scheduling)</div>
-            </div>
-            <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
-                <div class="text-xs font-bold text-amber-400">Tier 2 (30–59)</div>
-                <div class="text-[11px] text-slate-300 mt-1">Draft for Approval (Attendance Anomalies)</div>
-            </div>
-            <div class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30">
-                <div class="text-xs font-bold text-rose-400">Tier 3 (60–100)</div>
-                <div class="text-[11px] text-slate-300 mt-1">Human-Only HITL (Payroll Drafting)</div>
-            </div>
+<!-- Minimal Top Wordmark Header -->
+<header class="border-b border-[#d2d2c8] bg-[#ffffff]">
+    <div class="max-w-[1200px] mx-auto px-5 sm:px-8 py-5 flex items-center justify-between gap-4">
+        <div class="text-[24px] font-medium tracking-[-0.03em] text-[#14140f]">ALORA</div>
+        <div class="flex items-center gap-3">
+            <span class="px-3.5 py-1 rounded-full bg-[#f5f5eb] text-[11px] font-medium uppercase tracking-[0.1em] text-[#14140f] whitespace-nowrap">
+                Laravel Assessment
+            </span>
+            <span class="hidden sm:inline-block px-3.5 py-1 rounded-full bg-[#beff50] text-[11px] font-medium uppercase tracking-[0.1em] text-[#14140f] whitespace-nowrap">
+                MySQL · alora_hr_mini
+            </span>
         </div>
     </div>
+</header>
 
-    <!-- Right Login Card -->
-    <div class="bg-white text-slate-800 rounded-2xl shadow-2xl p-8 space-y-6">
-        <div>
-            <h2 class="text-2xl font-bold text-slate-900">Sign in to ALORA</h2>
-            <p class="text-xs text-slate-500 mt-1">Use the 1-click Demo Login buttons below or enter credentials manually.</p>
-        </div>
+<main class="flex-1 w-full max-w-[1200px] mx-auto px-5 sm:px-8 py-12 sm:py-16 space-y-12">
+    <!-- Hero Split: Electric Lime Display Panel + Warm Parchment Login Card -->
+    <div class="grid lg:grid-cols-12 gap-6 items-stretch">
+        <!-- Left Electric Lime Accent Surface -->
+        <section class="lg:col-span-6 rounded-[28px] bg-[#beff50] p-8 sm:p-12 flex flex-col justify-between gap-10">
+            <div class="space-y-6">
+                <div class="inline-block px-3.5 py-1 rounded-full bg-[#14140f] text-[#f5f5eb] text-[11px] font-medium uppercase tracking-[0.1em]">
+                    HR Autonomy &amp; RBAC-RAG
+                </div>
 
-        @if(session('status'))
-            <div class="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-800">
-                {{ session('status') }}
+                <h1 class="text-[44px] sm:text-[60px] font-medium tracking-[-0.03em] leading-[0.96] text-[#14140f]">
+                    Controlled AI for HR operations.
+                </h1>
+
+                <p class="text-[16px] font-normal leading-[1.5] text-[#14140f] max-w-md">
+                    Deterministic Mamdani Fuzzy Logic scores every request from 0 to 100 while Pre-Retrieval RBAC blocks unauthorized salary queries before MySQL executes.
+                </p>
             </div>
-        @endif
 
-        @if($errors->any())
-            <div class="rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-700">
-                {{ $errors->first() }}
-            </div>
-        @endif
+            <!-- 3 Autonomy Tiers Editorial Strip -->
+            <div class="space-y-3 pt-6 border-t border-[#14140f]/20">
+                <div class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#14140f]">Autonomy Control Matrix</div>
 
-        <!-- 1-Click Demo Login Buttons -->
-        <div class="space-y-2.5">
-            <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">1-Click Lecturer Demo Login</div>
-
-            <form method="POST" action="{{ route('demo.login') }}">
-                @csrf
-                <input type="hidden" name="role" value="staff">
-                <button type="submit" class="w-full text-left p-3 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 transition flex items-center justify-between">
-                    <div>
-                        <div class="text-sm font-bold text-emerald-900">Staff — Operations Executive</div>
-                        <div class="text-xs text-emerald-700 font-mono">staff@alora.demo / password</div>
+                <div class="grid sm:grid-cols-3 gap-3">
+                    <div class="rounded-[18px] bg-[#ffffff] p-4 space-y-1">
+                        <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Tier 1 · 0–29</div>
+                        <div class="text-[15px] font-medium text-[#14140f]">Autonomous</div>
+                        <div class="text-[12px] text-[#6e6e64] leading-[1.35]">Shift scheduling auto-commits.</div>
                     </div>
-                    <span class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-semibold">Login &rarr;</span>
-                </button>
-            </form>
-
-            <form method="POST" action="{{ route('demo.login') }}">
-                @csrf
-                <input type="hidden" name="role" value="manager">
-                <button type="submit" class="w-full text-left p-3 rounded-xl border border-amber-200 bg-amber-50/70 hover:bg-amber-100 transition flex items-center justify-between">
-                    <div>
-                        <div class="text-sm font-bold text-amber-900">Manager — Operations Manager</div>
-                        <div class="text-xs text-amber-700 font-mono">manager@alora.demo / password</div>
+                    <div class="rounded-[18px] bg-[#f5f5eb] p-4 space-y-1">
+                        <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Tier 2 · 30–59</div>
+                        <div class="text-[15px] font-medium text-[#14140f]">Draft Queue</div>
+                        <div class="text-[12px] text-[#6e6e64] leading-[1.35]">Attendance anomalies await review.</div>
                     </div>
-                    <span class="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-xs font-semibold">Login &rarr;</span>
-                </button>
-            </form>
-
-            <form method="POST" action="{{ route('demo.login') }}">
-                @csrf
-                <input type="hidden" name="role" value="hr_admin">
-                <button type="submit" class="w-full text-left p-3 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 transition flex items-center justify-between">
-                    <div>
-                        <div class="text-sm font-bold text-rose-900">HR Admin — HR Administrator</div>
-                        <div class="text-xs text-rose-700 font-mono">admin@alora.demo / password</div>
+                    <div class="rounded-[18px] bg-[#30302a] p-4 space-y-1 text-[#f5f5eb]">
+                        <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#beff50]">Tier 3 · 60–100</div>
+                        <div class="text-[15px] font-medium text-[#ffffff]">HITL Only</div>
+                        <div class="text-[12px] text-[#d2d2c8] leading-[1.35]">Payroll locked for HR Admin.</div>
                     </div>
-                    <span class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-semibold">Login &rarr;</span>
-                </button>
-            </form>
-        </div>
-
-        <div class="relative">
-            <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-slate-200"></div></div>
-            <div class="relative flex justify-center text-xs"><span class="px-2 bg-white text-slate-400">or sign in with email</span></div>
-        </div>
-
-        <form method="POST" action="{{ route('login.attempt') }}" class="space-y-4">
-            @csrf
-            <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1" for="email">Email Address</label>
-                <input id="email" name="email" type="email" value="{{ old('email') }}" required
-                       placeholder="admin@alora.demo"
-                       class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none">
+                </div>
             </div>
-            <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1" for="password">Password</label>
-                <input id="password" name="password" type="password" required
-                       placeholder="password"
-                       class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none">
+        </section>
+
+        <!-- Right Warm Parchment Sign-In Container -->
+        <section class="lg:col-span-6 rounded-[28px] bg-[#f5f5eb] p-8 sm:p-12 flex flex-col justify-between gap-8">
+            <div class="space-y-6">
+                <div class="space-y-2">
+                    <div class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Lecturer Quick Access</div>
+                    <h2 class="text-[28px] font-medium tracking-[-0.03em] leading-[1.14] text-[#14140f]">
+                        Sign in to ALORA
+                    </h2>
+                    <p class="text-[14px] text-[#6e6e64] leading-[1.45]">
+                        Select any 1-click demo profile below to test Pre-Retrieval RBAC across all three roles.
+                    </p>
+                </div>
+
+                @if(session('status'))
+                    <div role="status" class="rounded-[18px] bg-[#beff50] px-4 py-3 text-[13px] font-medium text-[#14140f]">
+                        {{ session('status') }}
+                    </div>
+                @endif
+
+                <!-- 1-Click Demo Role Cards -->
+                <div class="space-y-3">
+                    <form method="POST" action="{{ route('demo.login') }}">
+                        @csrf
+                        <input type="hidden" name="role" value="staff">
+                        <button type="submit"
+                                class="w-full text-left rounded-[18px] bg-[#ffffff] hover:bg-[#beff50] border border-[#d2d2c8] hover:border-[#14140f] px-5 py-4 flex items-center justify-between gap-4 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[15px] font-medium text-[#14140f] whitespace-nowrap">Staff</span>
+                                    <span class="px-2.5 py-0.5 rounded-full bg-[#f5f5eb] text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] whitespace-nowrap">public</span>
+                                </div>
+                                <div class="text-[13px] text-[#6e6e64] mt-0.5 truncate">Operations Executive · staff@alora.demo</div>
+                            </div>
+                            <span class="text-[14px] font-medium text-[#14140f] border-b border-[#14140f] whitespace-nowrap shrink-0">Enter &rarr;</span>
+                        </button>
+                    </form>
+
+                    <form method="POST" action="{{ route('demo.login') }}">
+                        @csrf
+                        <input type="hidden" name="role" value="manager">
+                        <button type="submit"
+                                class="w-full text-left rounded-[18px] bg-[#ffffff] hover:bg-[#beff50] border border-[#d2d2c8] hover:border-[#14140f] px-5 py-4 flex items-center justify-between gap-4 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[15px] font-medium text-[#14140f] whitespace-nowrap">Manager</span>
+                                    <span class="px-2.5 py-0.5 rounded-full bg-[#f5f5eb] text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] whitespace-nowrap">public · manager</span>
+                                </div>
+                                <div class="text-[13px] text-[#6e6e64] mt-0.5 truncate">Operations Manager · manager@alora.demo</div>
+                            </div>
+                            <span class="text-[14px] font-medium text-[#14140f] border-b border-[#14140f] whitespace-nowrap shrink-0">Enter &rarr;</span>
+                        </button>
+                    </form>
+
+                    <form method="POST" action="{{ route('demo.login') }}">
+                        @csrf
+                        <input type="hidden" name="role" value="hr_admin">
+                        <button type="submit"
+                                class="w-full text-left rounded-[18px] bg-[#30302a] hover:bg-[#14140f] px-5 py-4 flex items-center justify-between gap-4 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[15px] font-medium text-[#ffffff] whitespace-nowrap">HR Admin</span>
+                                    <span class="px-2.5 py-0.5 rounded-full bg-[#beff50] text-[10px] font-medium uppercase tracking-[0.1em] text-[#14140f] whitespace-nowrap">full clearance</span>
+                                </div>
+                                <div class="text-[13px] text-[#d2d2c8] mt-0.5 truncate">HR Administrator · admin@alora.demo</div>
+                            </div>
+                            <span class="text-[14px] font-medium text-[#beff50] border-b border-[#beff50] whitespace-nowrap shrink-0">Enter &rarr;</span>
+                        </button>
+                    </form>
+                </div>
             </div>
-            <button type="submit" class="w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition">
-                Sign In
-            </button>
-        </form>
+
+            <!-- Manual Credentials Form -->
+            <div class="pt-6 border-t border-[#d2d2c8]">
+                <form method="POST" action="{{ route('login.attempt') }}" class="space-y-4">
+                    @csrf
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="email" class="block text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] mb-1.5">Email</label>
+                            <input id="email" name="email" type="email" value="{{ old('email') }}" required autocomplete="email"
+                                   placeholder="admin@alora.demo"
+                                   class="w-full rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3.5 py-2.5 text-[14px] placeholder:text-[#919183] focus:border-[#14140f] focus:outline-none">
+                            @error('email')
+                                <p class="mt-1 text-[12px] text-[#14140f] font-medium">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <div>
+                            <label for="password" class="block text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] mb-1.5">Password</label>
+                            <input id="password" name="password" type="password" required autocomplete="current-password"
+                                   placeholder="password"
+                                   class="w-full rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3.5 py-2.5 text-[14px] placeholder:text-[#919183] focus:border-[#14140f] focus:outline-none">
+                            @error('password')
+                                <p class="mt-1 text-[12px] text-[#14140f] font-medium">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    </div>
+                    <button type="submit"
+                            class="w-full rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[15px] font-medium py-3.5 px-6 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
+                        Sign in with email &rarr;
+                    </button>
+                </form>
+            </div>
+        </section>
     </div>
-</div>
+</main>
+
+<!-- Dark Footer -->
+<footer class="bg-[#14140f] text-[#f5f5eb]">
+    <div class="max-w-[1200px] mx-auto px-5 sm:px-8 py-8 flex flex-wrap items-center justify-between gap-4 text-[13px] text-[#b9b9b7]">
+        <span class="text-[#ffffff] font-medium">ALORA HR Agent</span>
+        <span>100% Simulated Malaysian HR Dataset (RM) · Zero Live Disbursement</span>
+    </div>
+</footer>
 </body>
 </html>

@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Department extends Model
+{
+    protected $fillable = [
+        'name',
+        'code',
+        'description',
+        'manager_user_id',
+    ];
+
+    public function manager(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'manager_user_id');
+    }
+
+    public function employees(): HasMany
+    {
+        return $this->hasMany(Employee::class);
+    }
+
+    public function shifts(): HasMany
+    {
+        return $this->hasMany(Shift::class);
+    }
+
+    public function policyDocuments(): HasMany
+    {
+        return $this->hasMany(PolicyDocument::class);
+    }
+
+    public function actionRequests(): HasMany
+    {
+        return $this->hasMany(ActionRequest::class);
+    }
+}

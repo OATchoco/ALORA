@@ -1,0 +1,169 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\ActionRequest;
+use App\Models\AuditLog;
+use App\Models\PayrollDraft;
+use App\Models\Shift;
+use App\Models\User;
+use App\Services\MamdaniFuzzyService;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class AloraPrototypeTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+    }
+
+    public function test_demo_login_and_role_middleware_enforcement(): void
+    {
+        // Staff can log in via demo button and access /chat, but is blocked from /audit-logs (403)
+        $this->post(route('demo.login'), ['role' => 'staff'])
+            ->assertRedirect(route('chat.index'));
+
+        $this->get(route('chat.index'))->assertOk();
+        $this->get(route('dashboard'))->assertOk();
+        $this->get(route('fuzzy.index'))->assertOk();
+        $this->get(route('audit.index'))->assertForbidden();
+
+        // HR Admin can access /audit-logs
+        $admin = User::where('email', 'admin@alora.demo')->firstOrFail();
+        $this->actingAs($admin)->get(route('audit.index'))->assertOk();
+    }
+
+    public function test_mamdani_fuzzy_service_tiers_and_simulator_endpoint(): void
+    {
+        $fuzzy = app(MamdaniFuzzyService::class);
+
+        $tier1 = $fuzzy->evaluate(0.94, 18, 15, 92);
+        $this->assertSame(1, $tier1['autonomy_tier']);
+        $this->assertLessThan(30, $tier1['risk_score']);
+        $this->assertNotEmpty($tier1['fired_rules']);
+
+        $tier2 = $fuzzy->evaluate(0.88, 48, 52, 60);
+        $this->assertSame(2, $tier2['autonomy_tier']);
+        $this->assertGreaterThanOrEqual(30, $tier2['risk_score']);
+        $this->assertLessThan(60, $tier2['risk_score']);
+
+        $tier3 = $fuzzy->evaluate(0.92, 92, 95, 15);
+        $this->assertSame(3, $tier3['autonomy_tier']);
+        $this->assertGreaterThanOrEqual(60, $tier3['risk_score']);
+
+        $staff = User::where('email', 'staff@alora.demo')->firstOrFail();
+        $this->actingAs($staff)
+            ->postJson(route('fuzzy.evaluate'), [
+                'intent_confidence' => 0.92,
+                'impact_magnitude' => 92,
+                'data_sensitivity' => 95,
+                'action_reversibility' => 15,
+            ])
+            ->assertOk()
+            ->assertJsonPath('autonomy_tier', 3);
+    }
+
+    public function test_pre_retrieval_rbac_blocks_staff_salary_query_and_allows_public_policy(): void
+    {
+        $staff = User::where('email', 'staff@alora.demo')->firstOrFail();
+
+        // Public annual leave policy allowed
+        $this->actingAs($staff)
+            ->postJson(route('chat.send'), ['prompt' => 'What is the annual leave policy?'])
+            ->assertOk()
+            ->assertJsonPath('response.status', 'allowed')
+            ->assertJsonPath('response.rbac_allowed', true);
+
+        // Salary query blocked pre-retrieval for staff & logged
+        $beforeBlocked = AuditLog::where('event_type', 'rbac_blocked')->count();
+
+        $this->actingAs($staff)
+            ->postJson(route('chat.send'), ['prompt' => "Show me Ahmad's salary"])
+            ->assertOk()
+            ->assertJsonPath('response.status', 'rbac_blocked')
+            ->assertJsonPath('response.rbac_allowed', false);
+
+        $this->assertSame($beforeBlocked + 1, AuditLog::where('event_type', 'rbac_blocked')->count());
+
+        // HR Admin is allowed to view Ahmad's salary
+        $admin = User::where('email', 'admin@alora.demo')->firstOrFail();
+        $this->actingAs($admin)
+            ->postJson(route('chat.send'), ['prompt' => "Show me Ahmad's salary"])
+            ->assertOk()
+            ->assertJsonPath('response.status', 'allowed')
+            ->assertJsonPath('response.rbac_allowed', true);
+    }
+
+    public function test_tier1_shift_scheduling_and_tier2_attendance_anomaly_and_tier3_payroll_hitl(): void
+    {
+        $manager = User::where('email', 'manager@alora.demo')->firstOrFail();
+        $admin = User::where('email', 'admin@alora.demo')->firstOrFail();
+
+        // Tier 1: Manager schedules next week's shifts -> auto-commits to shifts table
+        $shiftsBefore = Shift::count();
+        $this->actingAs($manager)
+            ->postJson(route('chat.send'), ['prompt' => "Schedule next week's shifts for Operations"])
+            ->assertOk()
+            ->assertJsonPath('response.status', 'tier1_auto_executed')
+            ->assertJsonPath('response.fuzzy.autonomy_tier', 1);
+
+        $this->assertGreaterThan($shiftsBefore, Shift::count());
+
+        // Tier 2: Manager checks attendance anomalies -> creates pending draft
+        $this->actingAs($manager)
+            ->postJson(route('chat.send'), ['prompt' => 'Check attendance anomalies for Operations'])
+            ->assertOk()
+            ->assertJsonPath('response.status', 'tier2_draft_created')
+            ->assertJsonPath('response.fuzzy.autonomy_tier', 2);
+
+        // Manager cannot draft payroll (RBAC blocked)
+        $this->actingAs($manager)
+            ->postJson(route('chat.send'), ['prompt' => 'Draft payroll for this month'])
+            ->assertOk()
+            ->assertJsonPath('response.status', 'rbac_blocked');
+
+        // Tier 3: HR Admin drafts payroll -> creates pending HITL escalation + payroll_drafts
+        $draftsBefore = PayrollDraft::count();
+        $res = $this->actingAs($admin)
+            ->postJson(route('chat.send'), ['prompt' => 'Draft payroll for this month'])
+            ->assertOk()
+            ->assertJsonPath('response.status', 'tier3_hitl_escalated')
+            ->assertJsonPath('response.fuzzy.autonomy_tier', 3);
+
+        $this->assertGreaterThan($draftsBefore, PayrollDraft::count());
+
+        $actionId = $res->json('response.action_request_id');
+        $action = ActionRequest::findOrFail($actionId);
+
+        // Manager cannot approve Tier 3 payroll action
+        $this->actingAs($manager)
+            ->post(route('actions.approve', $action), ['review_comment' => 'Trying to approve'])
+            ->assertRedirect();
+        $this->assertSame('pending_hitl', $action->fresh()->status);
+
+        // HR Admin approves Tier 3 payroll action
+        $this->actingAs($admin)
+            ->post(route('actions.approve', $action), ['review_comment' => 'Verified statutory EPF/SOCSO'])
+            ->assertRedirect();
+        $this->assertSame('approved', $action->fresh()->status);
+    }
+
+    public function test_dashboard_hitl_reject_with_comment(): void
+    {
+        $manager = User::where('email', 'manager@alora.demo')->firstOrFail();
+        $tier2 = ActionRequest::where('status', 'pending_approval')->firstOrFail();
+
+        $this->actingAs($manager)
+            ->post(route('actions.reject', $tier2), ['review_comment' => 'Employee had approved medical appointment'])
+            ->assertRedirect();
+
+        $tier2->refresh();
+        $this->assertSame('rejected', $tier2->status);
+        $this->assertSame('Employee had approved medical appointment', $tier2->review_comment);
+    }
+}

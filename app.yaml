@@ -1,6 +1,6 @@
 kind: wasmer.io/App.v0
 owner: afiqazman48
-name: alora-hr-mini
+name: alora
 package: .
 
 capabilities:
@@ -17,4 +17,4 @@ env:
   QUEUE_CONNECTION: "sync"
   LOG_CHANNEL: "stderr"
   AUTO_MIGRATE_ON_EMPTY: "true"
-app_id: da_R36ILtlUL9MQ
+app_id: da_K1EIZtMUqDMw

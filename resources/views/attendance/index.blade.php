@@ -89,6 +89,7 @@
                         </td>
                         <td class="px-4 py-4 text-[#6e6e64] max-w-xs truncate">{{ $log->remarks ?: '—' }}</td>
                         <td class="px-4 py-4 text-right whitespace-nowrap space-x-3">
+                            <a href="{{ route('attendance.show', $log) }}" class="px-3 py-1 rounded-full bg-[#f5f5eb] hover:bg-[#beff50] border border-[#d2d2c8] hover:border-[#14140f] text-[12px] font-medium text-[#14140f] transition-colors">View</a>
                             <a href="{{ route('attendance.edit', $log) }}" class="text-[13px] font-medium text-[#14140f] border-b border-[#14140f] hover:opacity-70">Edit</a>
                             <form method="POST" action="{{ route('attendance.destroy', $log) }}" onsubmit="return confirm('Delete attendance record #{{ $log->id }}?');" class="inline">
                                 @csrf

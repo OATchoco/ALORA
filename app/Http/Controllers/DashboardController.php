@@ -77,6 +77,15 @@ class DashboardController extends Controller
         ]);
     }
 
+    public function showAction(ActionRequest $actionRequest): View
+    {
+        $actionRequest->load(['requestedBy', 'reviewedBy', 'department', 'payrollDrafts.employee']);
+
+        return view('dashboard.show-action', [
+            'action' => $actionRequest,
+        ]);
+    }
+
     public function approve(Request $request, ActionRequest $actionRequest): RedirectResponse
     {
         $user = $request->user();

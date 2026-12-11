@@ -47,16 +47,19 @@
                         </div>
                     </div>
 
-                    @if(auth()->user()->isHrAdmin())
-                        <div class="pt-3 border-t border-[#d2d2c8] flex items-center justify-between">
-                            <a href="{{ route('departments.edit', $dept) }}" class="text-[13px] font-medium text-[#14140f] border-b border-[#14140f] hover:opacity-70">Edit department</a>
-                            <form method="POST" action="{{ route('departments.destroy', $dept) }}" onsubmit="return confirm('Delete department {{ $dept->name }}?');">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="text-[13px] font-medium text-[#6e6e64] hover:text-[#14140f] border-b border-transparent hover:border-[#14140f] cursor-pointer">Delete</button>
-                            </form>
-                        </div>
-                    @endif
+                    <div class="pt-3 border-t border-[#d2d2c8] flex items-center justify-between gap-2">
+                        <a href="{{ route('departments.show', $dept) }}" class="px-3.5 py-1 rounded-full bg-[#ffffff] hover:bg-[#beff50] border border-[#d2d2c8] hover:border-[#14140f] text-[12px] font-medium text-[#14140f] transition-colors">View</a>
+                        @if(auth()->user()->isHrAdmin())
+                            <div class="flex items-center gap-3">
+                                <a href="{{ route('departments.edit', $dept) }}" class="text-[13px] font-medium text-[#14140f] border-b border-[#14140f] hover:opacity-70">Edit</a>
+                                <form method="POST" action="{{ route('departments.destroy', $dept) }}" onsubmit="return confirm('Delete department {{ $dept->name }}?');">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="text-[13px] font-medium text-[#6e6e64] hover:text-[#14140f] border-b border-transparent hover:border-[#14140f] cursor-pointer">Delete</button>
+                                </form>
+                            </div>
+                        @endif
+                    </div>
                 </div>
             </article>
         @endforeach

@@ -92,6 +92,9 @@
                         <h3 class="text-[22px] font-medium tracking-[-0.02em] leading-[1.2] text-[#14140f]">{{ $action->title }}</h3>
                         <p class="text-[14px] text-[#6e6e64] leading-[1.5]">{{ $action->summary }}</p>
                     </div>
+                    <a href="{{ route('actions.show', $action) }}" class="px-4 py-1.5 rounded-full bg-[#ffffff] hover:bg-[#beff50] border border-[#d2d2c8] hover:border-[#14140f] text-[12px] font-medium text-[#14140f] whitespace-nowrap shrink-0 transition-colors">
+                        View Details
+                    </a>
                 </div>
 
                 <!-- Draft Preview Table -->
@@ -272,9 +275,7 @@
                     <th scope="col" class="px-5 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Status</th>
                     <th scope="col" class="px-5 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Reviewed By</th>
                     <th scope="col" class="px-5 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Comment</th>
-                    @if(auth()->user()->isHrAdmin())
-                        <th scope="col" class="px-5 py-3.5 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Manage</th>
-                    @endif
+                    <th scope="col" class="px-5 py-3.5 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Actions</th>
                 </tr>
                 </thead>
                 <tbody class="divide-y divide-[#d2d2c8] bg-[#ffffff]">
@@ -296,8 +297,9 @@
                         </td>
                         <td class="px-5 py-4 text-[#14140f] whitespace-nowrap">{{ $item->reviewedBy->name ?? 'System' }}</td>
                         <td class="px-5 py-4 text-[#6e6e64] max-w-xs truncate">{{ $item->review_comment }}</td>
-                        @if(auth()->user()->isHrAdmin())
-                            <td class="px-5 py-4 text-right whitespace-nowrap">
+                        <td class="px-5 py-4 text-right whitespace-nowrap space-x-3">
+                            <a href="{{ route('actions.show', $item) }}" class="px-3 py-1 rounded-full bg-[#f5f5eb] hover:bg-[#beff50] border border-[#d2d2c8] hover:border-[#14140f] text-[12px] font-medium text-[#14140f] transition-colors">View</a>
+                            @if(auth()->user()->isHrAdmin())
                                 <form method="POST" action="{{ route('actions.destroy', $item) }}" onsubmit="return confirm('Remove Action #{{ $item->id }} from history?');" class="inline">
                                     @csrf
                                     @method('DELETE')
@@ -305,8 +307,8 @@
                                         Delete
                                     </button>
                                 </form>
-                            </td>
-                        @endif
+                            @endif
+                        </td>
                     </tr>
                 @endforeach
                 </tbody>

@@ -22,6 +22,21 @@ class DepartmentController extends Controller
         ]);
     }
 
+    public function show(Request $request, Department $department): View
+    {
+        $allowedScopes = $request->user()->allowedPolicyScopes();
+
+        $department->load([
+            'manager',
+            'employees' => fn ($q) => $q->orderBy('employee_code'),
+            'policyDocuments' => fn ($q) => $q->whereIn('access_scope', $allowedScopes)->orderBy('code'),
+        ])->loadCount(['employees', 'shifts', 'policyDocuments']);
+
+        return view('departments.show', [
+            'department' => $department,
+        ]);
+    }
+
     public function create(): View
     {
         return view('departments.form', [

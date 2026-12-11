@@ -46,6 +46,19 @@ class PolicyDocumentController extends Controller
         ]);
     }
 
+    public function show(Request $request, PolicyDocument $policy): View
+    {
+        if (! in_array($policy->access_scope, $request->user()->allowedPolicyScopes(), true)) {
+            abort(403, "Pre-Retrieval RBAC denied access to policy {$policy->code} (requires {$policy->access_scope} scope).");
+        }
+
+        $policy->load(['department', 'updatedBy']);
+
+        return view('policies.show', [
+            'policy' => $policy,
+        ]);
+    }
+
     public function create(): View
     {
         return view('policies.form', [

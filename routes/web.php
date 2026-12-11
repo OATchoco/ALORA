@@ -43,6 +43,8 @@ Route::middleware('auth')->group(function (): void {
 
     // Dashboard & HITL Queue
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/action-requests/{actionRequest}', [DashboardController::class, 'showAction'])
+        ->name('actions.show');
     Route::post('/action-requests/{actionRequest}/approve', [DashboardController::class, 'approve'])
         ->middleware('role:manager,hr_admin')
         ->name('actions.approve');
@@ -60,9 +62,10 @@ Route::middleware('auth')->group(function (): void {
 
     // =========================================================================
     // HR Records CRUD Modules (RBAC-Protected RESTful Controllers)
+    // NOTE: Static `/create` routes are registered BEFORE `/{model}` show routes!
     // =========================================================================
 
-    // 1. Policy Documents (RBAC-RAG Knowledge Base): All roles view scoped list; HR Admin full CRUD
+    // 1. Policy Documents (RBAC-RAG Knowledge Base): All roles view scoped; HR Admin full CRUD
     Route::get('/policies', [PolicyDocumentController::class, 'index'])->name('policies.index');
     Route::middleware('role:hr_admin')->group(function (): void {
         Route::get('/policies/create', [PolicyDocumentController::class, 'create'])->name('policies.create');
@@ -71,8 +74,9 @@ Route::middleware('auth')->group(function (): void {
         Route::put('/policies/{policy}', [PolicyDocumentController::class, 'update'])->name('policies.update');
         Route::delete('/policies/{policy}', [PolicyDocumentController::class, 'destroy'])->name('policies.destroy');
     });
+    Route::get('/policies/{policy}', [PolicyDocumentController::class, 'show'])->name('policies.show');
 
-    // 2. Shifts Roster: All roles view list; Manager & HR Admin full CRUD
+    // 2. Shifts Roster: All roles view; Manager & HR Admin full CRUD
     Route::get('/shifts', [ShiftController::class, 'index'])->name('shifts.index');
     Route::middleware('role:manager,hr_admin')->group(function (): void {
         Route::get('/shifts/create', [ShiftController::class, 'create'])->name('shifts.create');
@@ -81,6 +85,7 @@ Route::middleware('auth')->group(function (): void {
         Route::put('/shifts/{shift}', [ShiftController::class, 'update'])->name('shifts.update');
         Route::delete('/shifts/{shift}', [ShiftController::class, 'destroy'])->name('shifts.destroy');
     });
+    Route::get('/shifts/{shift}', [ShiftController::class, 'show'])->name('shifts.show');
 
     // 3. Employees Directory: Manager & HR Admin view (salary hidden from Manager); HR Admin full CRUD
     Route::get('/employees', [EmployeeController::class, 'index'])
@@ -93,12 +98,16 @@ Route::middleware('auth')->group(function (): void {
         Route::put('/employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
         Route::delete('/employees/{employee}', [EmployeeController::class, 'destroy'])->name('employees.destroy');
     });
+    Route::get('/employees/{employee}', [EmployeeController::class, 'show'])
+        ->middleware('role:manager,hr_admin')
+        ->name('employees.show');
 
     // 4. Attendance Logs: Manager & HR Admin full CRUD (feeds Tier 2 Anomaly Detection)
     Route::middleware('role:manager,hr_admin')->group(function (): void {
         Route::get('/attendance', [AttendanceLogController::class, 'index'])->name('attendance.index');
         Route::get('/attendance/create', [AttendanceLogController::class, 'create'])->name('attendance.create');
         Route::post('/attendance', [AttendanceLogController::class, 'store'])->name('attendance.store');
+        Route::get('/attendance/{attendance}', [AttendanceLogController::class, 'show'])->name('attendance.show');
         Route::get('/attendance/{attendance}/edit', [AttendanceLogController::class, 'edit'])->name('attendance.edit');
         Route::put('/attendance/{attendance}', [AttendanceLogController::class, 'update'])->name('attendance.update');
         Route::delete('/attendance/{attendance}', [AttendanceLogController::class, 'destroy'])->name('attendance.destroy');
@@ -115,4 +124,7 @@ Route::middleware('auth')->group(function (): void {
         Route::put('/departments/{department}', [DepartmentController::class, 'update'])->name('departments.update');
         Route::delete('/departments/{department}', [DepartmentController::class, 'destroy'])->name('departments.destroy');
     });
+    Route::get('/departments/{department}', [DepartmentController::class, 'show'])
+        ->middleware('role:manager,hr_admin')
+        ->name('departments.show');
 });

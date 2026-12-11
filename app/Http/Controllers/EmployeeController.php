@@ -41,6 +41,26 @@ class EmployeeController extends Controller
         ]);
     }
 
+    public function show(Request $request, Employee $employee): View
+    {
+        $relations = [
+            'department',
+            'shifts' => fn ($q) => $q->orderByDesc('shift_date')->take(10),
+            'attendanceLogs' => fn ($q) => $q->orderByDesc('attendance_date')->take(10),
+        ];
+
+        if ($request->user()->isHrAdmin()) {
+            $relations['payrollDrafts'] = fn ($q) => $q->latest()->take(6);
+        }
+
+        $employee->load($relations);
+
+        return view('employees.show', [
+            'employee' => $employee,
+            'lateCount' => $employee->attendanceLogs()->where('status', 'late')->count(),
+        ]);
+    }
+
     public function create(): View
     {
         return view('employees.form', [

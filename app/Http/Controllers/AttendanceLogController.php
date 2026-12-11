@@ -34,6 +34,20 @@ class AttendanceLogController extends Controller
         ]);
     }
 
+    public function show(AttendanceLog $attendance): View
+    {
+        $attendance->load('employee.department');
+
+        $employeeLateCount = AttendanceLog::where('employee_id', $attendance->employee_id)
+            ->where('status', 'late')
+            ->count();
+
+        return view('attendance.show', [
+            'attendance' => $attendance,
+            'employeeLateCount' => $employeeLateCount,
+        ]);
+    }
+
     public function create(): View
     {
         return view('attendance.form', [

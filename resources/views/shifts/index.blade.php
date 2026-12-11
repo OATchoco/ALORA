@@ -65,9 +65,7 @@
                     <th scope="col" class="px-4 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Break</th>
                     <th scope="col" class="px-4 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Origin</th>
                     <th scope="col" class="px-4 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Status</th>
-                    @if(auth()->user()->isManager() || auth()->user()->isHrAdmin())
-                        <th scope="col" class="px-4 py-3.5 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Actions</th>
-                    @endif
+                    <th scope="col" class="px-4 py-3.5 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Actions</th>
                 </tr>
                 </thead>
                 <tbody class="divide-y divide-[#d2d2c8] bg-[#ffffff]">
@@ -90,16 +88,17 @@
                         <td class="px-4 py-4 whitespace-nowrap">
                             <span class="px-3 py-1 rounded-full text-[10px] font-medium uppercase tracking-[0.1em] bg-[#f5f5eb] text-[#14140f]">{{ $shift->status }}</span>
                         </td>
-                        @if(auth()->user()->isManager() || auth()->user()->isHrAdmin())
-                            <td class="px-4 py-4 text-right whitespace-nowrap space-x-3">
+                        <td class="px-4 py-4 text-right whitespace-nowrap space-x-3">
+                            <a href="{{ route('shifts.show', $shift) }}" class="px-3 py-1 rounded-full bg-[#f5f5eb] hover:bg-[#beff50] border border-[#d2d2c8] hover:border-[#14140f] text-[12px] font-medium text-[#14140f] transition-colors">View</a>
+                            @if(auth()->user()->isManager() || auth()->user()->isHrAdmin())
                                 <a href="{{ route('shifts.edit', $shift) }}" class="text-[13px] font-medium text-[#14140f] border-b border-[#14140f] hover:opacity-70">Edit</a>
                                 <form method="POST" action="{{ route('shifts.destroy', $shift) }}" onsubmit="return confirm('Delete shift #{{ $shift->id }}?');" class="inline">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="text-[13px] font-medium text-[#6e6e64] hover:text-[#14140f] border-b border-transparent hover:border-[#14140f] cursor-pointer">Delete</button>
                                 </form>
-                            </td>
-                        @endif
+                            @endif
+                        </td>
                     </tr>
                 @empty
                     <tr>

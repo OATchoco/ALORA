@@ -38,6 +38,15 @@ class ShiftController extends Controller
         ]);
     }
 
+    public function show(Shift $shift): View
+    {
+        $shift->load(['employee', 'department', 'createdBy']);
+
+        return view('shifts.show', [
+            'shift' => $shift,
+        ]);
+    }
+
     public function create(): View
     {
         return view('shifts.form', [

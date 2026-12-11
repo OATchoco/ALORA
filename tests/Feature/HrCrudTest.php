@@ -191,4 +191,39 @@ class HrCrudTest extends TestCase
         $this->actingAs($admin)->delete(route('departments.destroy', $dept))->assertRedirect(route('departments.index'));
         $this->assertDatabaseMissing('departments', ['id' => $dept->id]);
     }
+
+    public function test_all_crud_show_detail_pages_and_rbac_enforcement(): void
+    {
+        $staff = User::where('email', 'staff@alora.demo')->firstOrFail();
+        $manager = User::where('email', 'manager@alora.demo')->firstOrFail();
+        $admin = User::where('email', 'admin@alora.demo')->firstOrFail();
+
+        $emp = Employee::firstOrFail();
+        $dept = Department::firstOrFail();
+        $shift = Shift::firstOrFail();
+        $att = AttendanceLog::firstOrFail();
+        $publicPolicy = PolicyDocument::where('access_scope', 'public')->firstOrFail();
+        $hrPolicy = PolicyDocument::where('access_scope', 'hr_admin')->firstOrFail();
+        $action = \App\Models\ActionRequest::firstOrFail();
+
+        // HR Admin can view every show page including confidential salary & hr_admin policy
+        $this->actingAs($admin)->get(route('employees.show', $emp))->assertOk()->assertSee('Confidential Compensation');
+        $this->actingAs($admin)->get(route('departments.show', $dept))->assertOk()->assertSee($dept->name);
+        $this->actingAs($admin)->get(route('policies.show', $hrPolicy))->assertOk()->assertSee($hrPolicy->title);
+        $this->actingAs($admin)->get(route('shifts.show', $shift))->assertOk()->assertSee($shift->employee->full_name);
+        $this->actingAs($admin)->get(route('attendance.show', $att))->assertOk()->assertSee($att->employee->full_name);
+        $this->actingAs($admin)->get(route('actions.show', $action))->assertOk()->assertSee($action->title);
+
+        // Manager can view employee detail but salary is hidden
+        $this->actingAs($manager)->get(route('employees.show', $emp))
+            ->assertOk()
+            ->assertSee('Compensation Hidden')
+            ->assertDontSee('Confidential Compensation');
+
+        // Staff can view public policy & shift, but is blocked from hr_admin policy & employee profile
+        $this->actingAs($staff)->get(route('policies.show', $publicPolicy))->assertOk()->assertSee($publicPolicy->title);
+        $this->actingAs($staff)->get(route('policies.show', $hrPolicy))->assertForbidden();
+        $this->actingAs($staff)->get(route('shifts.show', $shift))->assertOk();
+        $this->actingAs($staff)->get(route('employees.show', $emp))->assertForbidden();
+    }
 }

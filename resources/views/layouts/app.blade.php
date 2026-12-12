@@ -5,9 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'ALORA — AI-Powered HR Agent')</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Outfit:wght@700&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -114,8 +115,9 @@
         <!-- Typographic Wordmark -->
         <div class="flex items-center gap-6">
             <a href="{{ route('chat.index') }}"
-               class="text-[24px] font-medium tracking-[-0.03em] text-[#14140f] leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] rounded-[8px]">
-                ALORA
+               aria-label="ALORA Home"
+               class="inline-flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] rounded-[8px]">
+                <x-alora-logo variant="dark" size="md" />
             </a>
 
             <!-- Primary Ghost Text Nav Links -->
@@ -278,7 +280,7 @@
 <footer class="bg-[#14140f] text-[#f5f5eb] mt-16">
     <div class="max-w-[1200px] mx-auto px-5 sm:px-8 py-14 grid sm:grid-cols-3 gap-10">
         <div class="space-y-3">
-            <div class="text-[24px] font-medium tracking-[-0.03em] text-[#ffffff]">ALORA</div>
+            <div><x-alora-logo variant="light" size="md" /></div>
             <p class="text-[14px] font-normal text-[#b9b9b7] leading-[1.5]">
                 AI-Powered HR Agent prototype combining deterministic Mamdani Fuzzy Logic Autonomy with Pre-Retrieval RBAC-RAG.
             </p>

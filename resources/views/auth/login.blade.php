@@ -4,9 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sign In — ALORA HR Agent</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Outfit:wght@700&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -35,7 +36,9 @@
 <!-- Minimal Top Wordmark Header -->
 <header class="border-b border-[#d2d2c8] bg-[#ffffff]">
     <div class="max-w-[1200px] mx-auto px-5 sm:px-8 py-5 flex items-center justify-between gap-4">
-        <div class="text-[24px] font-medium tracking-[-0.03em] text-[#14140f]">ALORA</div>
+        <a href="{{ route('login') }}" aria-label="ALORA" class="inline-flex items-center">
+            <x-alora-logo variant="dark" size="lg" />
+        </a>
         <div class="flex items-center gap-3">
             <span class="px-3.5 py-1 rounded-full bg-[#f5f5eb] text-[11px] font-medium uppercase tracking-[0.1em] text-[#14140f] whitespace-nowrap">
                 Laravel Assessment
@@ -198,7 +201,7 @@
 <!-- Dark Footer -->
 <footer class="bg-[#14140f] text-[#f5f5eb]">
     <div class="max-w-[1200px] mx-auto px-5 sm:px-8 py-8 flex flex-wrap items-center justify-between gap-4 text-[13px] text-[#b9b9b7]">
-        <span class="text-[#ffffff] font-medium">ALORA HR Agent</span>
+        <x-alora-logo variant="light" size="sm" />
         <span>100% Simulated Malaysian HR Dataset (RM) · Zero Live Disbursement</span>
     </div>
 </footer>

@@ -3,7 +3,9 @@
 @section('title', 'Attendance Logs — ALORA')
 @section('eyebrow', 'HR RECORDS · ATTENDANCE & ANOMALY CRUD')
 @section('heading', 'Attendance Logs')
-@section('subheading', 'Log daily clock-ins and lateness incidents. Repeated lateness automatically feeds ALORA Tier 2 Anomaly Detection.')
+@section('subheading', auth()->user()->isHrAdmin()
+    ? 'Live clock-in/out records across all departments. HR Admin has full integrity override access; repeated lateness feeds Tier 2 Anomaly Detection.'
+    : 'Read-only clock-in/out audit table for time-record integrity. Use "+ Log Missing Attendance" only when a staff member forgot to clock in.')
 
 @section('content')
 <div class="space-y-8">
@@ -92,7 +94,7 @@
 
         <a href="{{ route('attendance.create') }}"
            class="px-6 py-3.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium whitespace-nowrap shrink-0 cursor-pointer">
-            + Log Attendance
+            {{ auth()->user()->isHrAdmin() ? '+ Log Attendance' : '+ Log Missing Attendance' }}
         </a>
     </div>
 
@@ -155,12 +157,14 @@
                         <td class="px-4 py-4 text-[#6e6e64] max-w-xs truncate">{{ $log->remarks ?: '—' }}</td>
                         <td class="px-4 py-4 text-right whitespace-nowrap space-x-3">
                             <a href="{{ route('attendance.show', $log) }}" class="px-3 py-1 rounded-full bg-[#f5f5eb] hover:bg-[#beff50] border border-[#d2d2c8] hover:border-[#14140f] text-[12px] font-medium text-[#14140f] transition-colors">View</a>
-                            <a href="{{ route('attendance.edit', $log) }}" class="text-[13px] font-medium text-[#14140f] border-b border-[#14140f] hover:opacity-70">Edit</a>
-                            <form method="POST" action="{{ route('attendance.destroy', $log) }}" onsubmit="return confirm('Delete attendance record #{{ $log->id }}?');" class="inline">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="text-[13px] font-medium text-[#6e6e64] hover:text-[#14140f] border-b border-transparent hover:border-[#14140f] cursor-pointer">Delete</button>
-                            </form>
+                            @if(auth()->user()->isHrAdmin())
+                                <a href="{{ route('attendance.edit', $log) }}" class="text-[13px] font-medium text-[#14140f] border-b border-[#14140f] hover:opacity-70">Edit</a>
+                                <form method="POST" action="{{ route('attendance.destroy', $log) }}" onsubmit="return confirm('Delete attendance record #{{ $log->id }}?');" class="inline">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="text-[13px] font-medium text-[#6e6e64] hover:text-[#14140f] border-b border-transparent hover:border-[#14140f] cursor-pointer">Delete</button>
+                                </form>
+                            @endif
                         </td>
                     </tr>
                 @empty

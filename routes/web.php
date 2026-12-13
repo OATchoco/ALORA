@@ -90,32 +90,36 @@ Route::middleware('auth')->group(function (): void {
     });
     Route::get('/shifts/{shift}', [ShiftController::class, 'show'])->name('shifts.show');
 
-    // 3. Employees Directory: Manager & HR Admin view (salary hidden from Manager); HR Admin full CRUD
-    Route::get('/employees', [EmployeeController::class, 'index'])
-        ->middleware('role:manager,hr_admin')
-        ->name('employees.index');
+    // 3. Employees Directory: Manager views all (no salary) & edits OPS/ENG profiles (no salary); HR Admin full CRUD
+    Route::middleware('role:manager,hr_admin')->group(function (): void {
+        Route::get('/employees', [EmployeeController::class, 'index'])->name('employees.index');
+    });
     Route::middleware('role:hr_admin')->group(function (): void {
         Route::get('/employees/create', [EmployeeController::class, 'create'])->name('employees.create');
         Route::post('/employees', [EmployeeController::class, 'store'])->name('employees.store');
-        Route::get('/employees/{employee}/edit', [EmployeeController::class, 'edit'])->name('employees.edit');
-        Route::put('/employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
         Route::delete('/employees/{employee}', [EmployeeController::class, 'destroy'])->name('employees.destroy');
     });
-    Route::get('/employees/{employee}', [EmployeeController::class, 'show'])
-        ->middleware('role:manager,hr_admin')
-        ->name('employees.show');
+    Route::middleware('role:manager,hr_admin')->group(function (): void {
+        Route::get('/employees/{employee}/edit', [EmployeeController::class, 'edit'])->name('employees.edit');
+        Route::put('/employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
+        Route::get('/employees/{employee}', [EmployeeController::class, 'show'])->name('employees.show');
+    });
 
-    // 4. Attendance Logs: Manager & HR Admin full CRUD (feeds Tier 2 Anomaly Detection)
+    // 4. Attendance Logs: Manager views & logs missing clock-ins ONLY (integrity lock); HR Admin full CRUD
     Route::middleware('role:manager,hr_admin')->group(function (): void {
         Route::get('/attendance', [AttendanceLogController::class, 'index'])->name('attendance.index');
         Route::post('/attendance/sync', [AttendanceLogController::class, 'sync'])->name('attendance.sync');
         Route::get('/attendance/create', [AttendanceLogController::class, 'create'])->name('attendance.create');
         Route::post('/attendance', [AttendanceLogController::class, 'store'])->name('attendance.store');
-        Route::get('/attendance/{attendance}', [AttendanceLogController::class, 'show'])->name('attendance.show');
+    });
+    Route::middleware('role:hr_admin')->group(function (): void {
         Route::get('/attendance/{attendance}/edit', [AttendanceLogController::class, 'edit'])->name('attendance.edit');
         Route::put('/attendance/{attendance}', [AttendanceLogController::class, 'update'])->name('attendance.update');
         Route::delete('/attendance/{attendance}', [AttendanceLogController::class, 'destroy'])->name('attendance.destroy');
     });
+    Route::get('/attendance/{attendance}', [AttendanceLogController::class, 'show'])
+        ->middleware('role:manager,hr_admin')
+        ->name('attendance.show');
 
     // 5. Departments: Manager & HR Admin view; HR Admin full CRUD
     Route::get('/departments', [DepartmentController::class, 'index'])

@@ -3,7 +3,9 @@
 @section('title', ($isEdit ? 'Edit Employee' : 'Add Employee').' — ALORA')
 @section('eyebrow', 'HR RECORDS · EMPLOYEE CRUD')
 @section('heading', $isEdit ? 'Edit Employee: '.$employee->employee_code : 'Add New Employee')
-@section('subheading', 'All salary and allowance fields use simulated Malaysian Ringgit (RM) stored in MySQL decimal(10,2).')
+@section('subheading', auth()->user()->isHrAdmin()
+    ? 'All salary and allowance fields use simulated Malaysian Ringgit (RM) stored in MySQL decimal(10,2).'
+    : 'Manager Profile Update (Operations & Engineering). Confidential RM salary and allowance fields remain locked to HR Admin.')
 
 @section('content')
 <div class="space-y-8 max-w-3xl">
@@ -62,19 +64,29 @@
                 </select>
             </div>
 
-            <div>
-                <label for="base_salary_rm" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] mb-1.5">Base Salary (RM)</label>
-                <input id="base_salary_rm" name="base_salary_rm" type="number" step="0.01" min="1500" value="{{ old('base_salary_rm', $employee->base_salary_rm) }}" required placeholder="4200.00"
-                       class="w-full rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3.5 py-2.5 text-[14px] tabular-nums focus:border-[#14140f] focus:outline-none">
-                @error('base_salary_rm') <p class="mt-1 text-[12px] text-[#14140f] font-medium">{{ $message }}</p> @enderror
-            </div>
+            @if(auth()->user()->isHrAdmin())
+                <div>
+                    <label for="base_salary_rm" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] mb-1.5">Base Salary (RM)</label>
+                    <input id="base_salary_rm" name="base_salary_rm" type="number" step="0.01" min="1500" value="{{ old('base_salary_rm', $employee->base_salary_rm) }}" required placeholder="4200.00"
+                           class="w-full rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3.5 py-2.5 text-[14px] tabular-nums focus:border-[#14140f] focus:outline-none">
+                    @error('base_salary_rm') <p class="mt-1 text-[12px] text-[#14140f] font-medium">{{ $message }}</p> @enderror
+                </div>
 
-            <div>
-                <label for="allowance_rm" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] mb-1.5">Monthly Allowance (RM)</label>
-                <input id="allowance_rm" name="allowance_rm" type="number" step="0.01" min="0" value="{{ old('allowance_rm', $employee->allowance_rm) }}" required placeholder="350.00"
-                       class="w-full rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3.5 py-2.5 text-[14px] tabular-nums focus:border-[#14140f] focus:outline-none">
-                @error('allowance_rm') <p class="mt-1 text-[12px] text-[#14140f] font-medium">{{ $message }}</p> @enderror
-            </div>
+                <div>
+                    <label for="allowance_rm" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] mb-1.5">Monthly Allowance (RM)</label>
+                    <input id="allowance_rm" name="allowance_rm" type="number" step="0.01" min="0" value="{{ old('allowance_rm', $employee->allowance_rm) }}" required placeholder="350.00"
+                           class="w-full rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3.5 py-2.5 text-[14px] tabular-nums focus:border-[#14140f] focus:outline-none">
+                    @error('allowance_rm') <p class="mt-1 text-[12px] text-[#14140f] font-medium">{{ $message }}</p> @enderror
+                </div>
+            @else
+                <div class="sm:col-span-2 rounded-[18px] bg-[#14140f] text-[#f5f5eb] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                    <div class="space-y-0.5">
+                        <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#beff50]">Pre-Retrieval RBAC · Compensation Protected</div>
+                        <div class="text-[13px] text-[#d2d2c8]">Base Salary (RM) and Monthly Allowance (RM) are hidden and can only be edited by HR Admin.</div>
+                    </div>
+                    <span class="px-3 py-1 rounded-full bg-[#30302a] text-[#beff50] text-[10px] font-medium uppercase tracking-[0.1em] whitespace-nowrap">HR Admin Only</span>
+                </div>
+            @endif
 
             <div>
                 <label for="annual_leave_balance" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] mb-1.5">Annual Leave Balance (Days)</label>

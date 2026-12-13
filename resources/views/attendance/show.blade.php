@@ -21,19 +21,25 @@
         <a href="{{ route('attendance.index') }}" class="text-[14px] font-medium text-[#14140f] border-b border-[#14140f] pb-0.5 hover:opacity-70">
             &larr; Back to Attendance Logs
         </a>
-        <div class="flex items-center gap-3">
-            <a href="{{ route('attendance.edit', $attendance) }}"
-               class="px-5 py-2.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium">
-                Edit Record
-            </a>
-            <form method="POST" action="{{ route('attendance.destroy', $attendance) }}" onsubmit="return confirm('Delete attendance record #{{ $attendance->id }}?');">
-                @csrf
-                @method('DELETE')
-                <button type="submit" class="px-5 py-2.5 rounded-[28px] border border-[#14140f] text-[#14140f] hover:bg-[#14140f] hover:text-[#ffffff] text-[14px] font-medium transition-colors cursor-pointer">
-                    Delete
-                </button>
-            </form>
-        </div>
+        @if(auth()->user()->isHrAdmin())
+            <div class="flex items-center gap-3">
+                <a href="{{ route('attendance.edit', $attendance) }}"
+                   class="px-5 py-2.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium">
+                    Edit Record
+                </a>
+                <form method="POST" action="{{ route('attendance.destroy', $attendance) }}" onsubmit="return confirm('Delete attendance record #{{ $attendance->id }}?');">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="px-5 py-2.5 rounded-[28px] border border-[#14140f] text-[#14140f] hover:bg-[#14140f] hover:text-[#ffffff] text-[14px] font-medium transition-colors cursor-pointer">
+                        Delete
+                    </button>
+                </form>
+            </div>
+        @else
+            <span class="px-4 py-1.5 rounded-full bg-[#14140f] text-[#beff50] text-[11px] font-medium uppercase tracking-[0.1em] whitespace-nowrap">
+                Time Record Locked · HR Admin Only
+            </span>
+        @endif
     </div>
 
     <section class="rounded-[28px] bg-[#f5f5eb] p-7 sm:p-10 space-y-6">

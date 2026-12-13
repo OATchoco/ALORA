@@ -29,10 +29,38 @@ class HrCrudTest extends TestCase
         $admin = User::where('email', 'admin@alora.demo')->firstOrFail();
         $dept = Department::firstOrFail();
 
-        // Staff blocked from /employees; Manager can read (no salary column) but cannot create
+        // Staff blocked from /employees; Manager can read (no salary column), cannot create/delete,
+        // can edit OPS/ENG profiles without altering RM salary, and is blocked from editing HR staff
         $this->actingAs($staff)->get(route('employees.index'))->assertForbidden();
         $this->actingAs($manager)->get(route('employees.index'))->assertOk()->assertDontSee('Base Salary (RM)');
         $this->actingAs($manager)->get(route('employees.create'))->assertForbidden();
+
+        $opsEmp = Employee::where('employee_code', 'EMP-001')->firstOrFail();
+        $hrEmp = Employee::where('employee_code', 'EMP-010')->firstOrFail();
+        $originalSalary = (string) $opsEmp->base_salary_rm;
+
+        $this->actingAs($manager)->get(route('employees.edit', $hrEmp))->assertForbidden();
+        $this->actingAs($manager)->get(route('employees.edit', $opsEmp))
+            ->assertOk()
+            ->assertDontSee('name="base_salary_rm"', false);
+
+        $this->actingAs($manager)->put(route('employees.update', $opsEmp), [
+            'employee_code' => $opsEmp->employee_code,
+            'department_id' => $opsEmp->department_id,
+            'full_name' => $opsEmp->full_name,
+            'email' => $opsEmp->email,
+            'position' => 'Lead Operations Executive',
+            'employment_status' => 'active',
+            'base_salary_rm' => 99999.00, // Ignored by server-side RBAC
+            'allowance_rm' => 9999.00,    // Ignored by server-side RBAC
+            'annual_leave_balance' => $opsEmp->annual_leave_balance,
+            'medical_leave_balance' => $opsEmp->medical_leave_balance,
+            'hired_at' => $opsEmp->hired_at->toDateString(),
+        ])->assertRedirect(route('employees.index'));
+
+        $this->assertSame('Lead Operations Executive', $opsEmp->fresh()->position);
+        $this->assertSame($originalSalary, (string) $opsEmp->fresh()->base_salary_rm);
+        $this->actingAs($manager)->delete(route('employees.destroy', $opsEmp))->assertForbidden();
 
         // HR Admin full CRUD
         $this->actingAs($admin)->get(route('employees.index'))->assertOk()->assertSee('Base Salary (RM)');
@@ -152,7 +180,7 @@ class HrCrudTest extends TestCase
         $this->actingAs($manager)->delete(route('shifts.destroy', $shift))->assertRedirect(route('shifts.index'));
         $this->assertDatabaseMissing('shifts', ['id' => $shift->id]);
 
-        // Attendance CRUD (Manager allowed, auto-computes late minutes)
+        // Attendance integrity: Manager can log a MISSING clock-in (with reason), cannot duplicate, and CANNOT edit/delete
         $this->actingAs($manager)->post(route('attendance.store'), [
             'employee_id' => $emp->id,
             'attendance_date' => '2026-12-19',
@@ -160,14 +188,39 @@ class HrCrudTest extends TestCase
             'actual_in' => '08:25',
             'actual_out' => '17:05',
             'status' => 'present',
-            'remarks' => 'Heavy rain',
+            'remarks' => 'Forgot to clock in — verified by Manager',
         ])->assertRedirect(route('attendance.index'));
 
         $att = AttendanceLog::whereDate('attendance_date', '2026-12-19')->firstOrFail();
         $this->assertSame(25, $att->late_minutes);
         $this->assertSame('late', $att->status);
 
-        $this->actingAs($manager)->delete(route('attendance.destroy', $att))->assertRedirect(route('attendance.index'));
+        // Manager cannot overwrite/duplicate an existing clock-in date, nor edit/delete any attendance record
+        $this->actingAs($manager)->post(route('attendance.store'), [
+            'employee_id' => $emp->id,
+            'attendance_date' => '2026-12-19',
+            'scheduled_in' => '08:00',
+            'actual_in' => '07:55',
+            'actual_out' => '17:00',
+            'status' => 'present',
+            'remarks' => 'Attempting duplicate',
+        ])->assertSessionHasErrors('attendance_date');
+
+        $this->actingAs($manager)->get(route('attendance.edit', $att))->assertForbidden();
+        $this->actingAs($manager)->put(route('attendance.update', $att), [
+            'employee_id' => $emp->id,
+            'attendance_date' => '2026-12-19',
+            'scheduled_in' => '08:00',
+            'actual_in' => '07:55',
+            'actual_out' => '17:00',
+            'status' => 'present',
+            'remarks' => 'Tamper attempt',
+        ])->assertForbidden();
+        $this->actingAs($manager)->delete(route('attendance.destroy', $att))->assertForbidden();
+
+        // HR Admin (Super Admin) retains full Edit/Delete override capability on attendance records
+        $this->actingAs($admin)->get(route('attendance.edit', $att))->assertOk();
+        $this->actingAs($admin)->delete(route('attendance.destroy', $att))->assertRedirect(route('attendance.index'));
         $this->assertDatabaseMissing('attendance_logs', ['id' => $att->id]);
 
         // Department CRUD (HR Admin only)

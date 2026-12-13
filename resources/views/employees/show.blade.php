@@ -14,19 +14,25 @@
         <a href="{{ route('employees.index') }}" class="text-[14px] font-medium text-[#14140f] border-b border-[#14140f] pb-0.5 hover:opacity-70">
             &larr; Back to Employees
         </a>
-        @if(auth()->user()->isHrAdmin())
+        @php
+            $canEditEmployee = auth()->user()->isHrAdmin()
+                || (auth()->user()->isManager() && in_array($employee->department->code, ['OPS', 'ENG'], true));
+        @endphp
+        @if($canEditEmployee)
             <div class="flex items-center gap-3">
                 <a href="{{ route('employees.edit', $employee) }}"
                    class="px-5 py-2.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium whitespace-nowrap">
-                    Edit Employee
+                    {{ auth()->user()->isHrAdmin() ? 'Edit Employee' : 'Edit Profile' }}
                 </a>
-                <form method="POST" action="{{ route('employees.destroy', $employee) }}" onsubmit="return confirm('Delete employee {{ $employee->full_name }}?');">
-                    @csrf
-                    @method('DELETE')
-                    <button type="submit" class="px-5 py-2.5 rounded-[28px] border border-[#14140f] text-[#14140f] hover:bg-[#14140f] hover:text-[#ffffff] text-[14px] font-medium transition-colors cursor-pointer">
-                        Delete
-                    </button>
-                </form>
+                @if(auth()->user()->isHrAdmin())
+                    <form method="POST" action="{{ route('employees.destroy', $employee) }}" onsubmit="return confirm('Delete employee {{ $employee->full_name }}?');">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="px-5 py-2.5 rounded-[28px] border border-[#14140f] text-[#14140f] hover:bg-[#14140f] hover:text-[#ffffff] text-[14px] font-medium transition-colors cursor-pointer">
+                            Delete
+                        </button>
+                    </form>
+                @endif
             </div>
         @endif
     </div>

@@ -3,7 +3,9 @@
 @section('title', 'Employees Directory — ALORA')
 @section('eyebrow', 'HR RECORDS · EMPLOYEE CRUD')
 @section('heading', 'Employees Directory')
-@section('subheading', 'Manage simulated Malaysian HR staff records. Confidential RM salary columns are strictly restricted to HR Admin.')
+@section('subheading', auth()->user()->isHrAdmin()
+    ? 'Manage simulated Malaysian HR staff records. Confidential RM salary columns are strictly restricted to HR Admin.'
+    : 'View all staff and update Operations & Engineering profile details. Confidential RM salaries and HR staff remain restricted to HR Admin.')
 
 @section('content')
 <div class="space-y-8">
@@ -92,10 +94,16 @@
                                 {{ $emp->employment_status }}
                             </span>
                         </td>
+                        @php
+                            $canEditRow = auth()->user()->isHrAdmin()
+                                || (auth()->user()->isManager() && in_array($emp->department->code, ['OPS', 'ENG'], true));
+                        @endphp
                         <td class="px-4 py-4 text-right whitespace-nowrap space-x-3">
                             <a href="{{ route('employees.show', $emp) }}" class="px-3 py-1 rounded-full bg-[#f5f5eb] hover:bg-[#beff50] border border-[#d2d2c8] hover:border-[#14140f] text-[12px] font-medium text-[#14140f] transition-colors">View</a>
-                            @if(auth()->user()->isHrAdmin())
+                            @if($canEditRow)
                                 <a href="{{ route('employees.edit', $emp) }}" class="text-[13px] font-medium text-[#14140f] border-b border-[#14140f] hover:opacity-70">Edit</a>
+                            @endif
+                            @if(auth()->user()->isHrAdmin())
                                 <form method="POST" action="{{ route('employees.destroy', $emp) }}" onsubmit="return confirm('Delete employee {{ $emp->full_name }}?');" class="inline">
                                     @csrf
                                     @method('DELETE')

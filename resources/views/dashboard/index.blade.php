@@ -69,6 +69,25 @@
         </div>
     </section>
 
+    @if(!empty($personal['employee']))
+        <hr class="border-[#d2d2c8]">
+
+        <!-- Personal Self-Service Overview (Visible to All Staff Including Manager & HR Admin) -->
+        <div class="space-y-6">
+            <div class="flex flex-wrap items-end justify-between gap-3">
+                <div class="space-y-1">
+                    <div class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">My Personal Portal · {{ $personal['employee']->employee_code }} · {{ $personal['employee']->department->name }}</div>
+                    <h2 class="text-[28px] font-medium tracking-[-0.03em] leading-[1.14] text-[#14140f]">My Salary, Leave &amp; Shifts</h2>
+                </div>
+                <span class="px-3.5 py-1 rounded-full bg-[#f5f5eb] border border-[#d2d2c8] text-[#14140f] text-[11px] font-medium uppercase tracking-[0.1em]">
+                    {{ $personal['employee']->full_name }}
+                </span>
+            </div>
+
+            @include('dashboard.partials.personal-overview', $personal)
+        </div>
+    @endif
+
     <hr class="border-[#d2d2c8]">
 
     <!-- HITL Approval Queue -->

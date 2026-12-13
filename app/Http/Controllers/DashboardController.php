@@ -93,6 +93,7 @@ class DashboardController extends Controller
             'pendingActions' => $pendingQuery->get(),
             'recentActions' => $recentQuery->take(8)->get(),
             'evaluationMetrics' => $evaluationMetrics,
+            'personal' => $this->buildPersonalOverview($user),
         ]);
     }
 
@@ -103,10 +104,28 @@ class DashboardController extends Controller
      */
     private function staffDashboard(User $user): View
     {
+        $personal = $this->buildPersonalOverview($user);
+        $publicPolicies = PolicyDocument::where('access_scope', 'public')
+            ->orderBy('code')
+            ->get();
+
+        return view('dashboard.staff', array_merge($personal, [
+            'publicPolicies' => $publicPolicies,
+        ]));
+    }
+
+    /**
+     * Build personal MTD earned salary, leave balances, shifts, and attendance for any role.
+     *
+     * @return array<string, mixed>
+     */
+    private function buildPersonalOverview(User $user): array
+    {
         $employee = $user->employee()->with('department')->first();
 
         $myShifts = $employee
             ? Shift::where('employee_id', $employee->id)
+                ->where('status', '!=', 'cancelled')
                 ->whereDate('shift_date', '>=', now()->startOfWeek()->toDateString())
                 ->orderBy('shift_date')
                 ->take(8)
@@ -119,10 +138,6 @@ class DashboardController extends Controller
                 ->take(8)
                 ->get()
             : collect();
-
-        $publicPolicies = PolicyDocument::where('access_scope', 'public')
-            ->orderBy('code')
-            ->get();
 
         // Calculate dynamic Month-to-Date (MTD) earned salary based on working days completed up to today
         $monthStart = Carbon::now()->startOfMonth();
@@ -185,15 +200,14 @@ class DashboardController extends Controller
             'progress_pct' => $progressPct,
         ];
 
-        return view('dashboard.staff', [
+        return [
             'employee' => $employee,
             'earnings' => $earnings,
             'myShifts' => $myShifts,
             'myAttendance' => $myAttendance,
-            'publicPolicies' => $publicPolicies,
             'onTimeCount' => $onTimeCount,
             'lateCount' => $lateCount,
-        ]);
+        ];
     }
 
     private function countWeekdays(Carbon $start, Carbon $end): int

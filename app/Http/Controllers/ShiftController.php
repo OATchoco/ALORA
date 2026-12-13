@@ -19,6 +19,12 @@ class ShiftController extends Controller
             ->orderByDesc('shift_date')
             ->orderBy('start_time');
 
+        // Staff users only see their own personal shift roster
+        if ($request->user()->isStaff()) {
+            $employeeId = $request->user()->employee?->id;
+            $query->where('employee_id', $employeeId ?? 0);
+        }
+
         if ($request->filled('department_id')) {
             $query->where('department_id', $request->integer('department_id'));
         }
@@ -38,8 +44,12 @@ class ShiftController extends Controller
         ]);
     }
 
-    public function show(Shift $shift): View
+    public function show(Request $request, Shift $shift): View
     {
+        if ($request->user()->isStaff() && $shift->employee_id !== $request->user()->employee?->id) {
+            abort(403, 'You can only view your own assigned shifts.');
+        }
+
         $shift->load(['employee', 'department', 'createdBy']);
 
         return view('shifts.show', [

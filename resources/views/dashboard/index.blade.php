@@ -1,9 +1,11 @@
 @extends('layouts.app')
 
 @section('title', 'HR Dashboard & HITL Queue — ALORA')
-@section('eyebrow', 'AUTONOMY TELEMETRY & HUMAN-IN-THE-LOOP')
-@section('heading', 'HR Governance Dashboard')
-@section('subheading', 'Monitor Mamdani Autonomy metrics, approve or reject pending drafts, and inspect Objective 3 evaluation results.')
+@section('eyebrow', auth()->user()->isHrAdmin() ? 'AUTONOMY TELEMETRY & HUMAN-IN-THE-LOOP' : 'OPERATIONS GOVERNANCE · MANAGER VIEW')
+@section('heading', auth()->user()->isHrAdmin() ? 'HR Governance Dashboard' : 'Operations Manager Dashboard')
+@section('subheading', auth()->user()->isHrAdmin()
+    ? 'Monitor Mamdani Autonomy metrics, approve or reject pending drafts, and inspect Objective 3 evaluation results.'
+    : 'Review Tier 1 shift schedules and Tier 2 attendance anomaly drafts. Tier 3 payroll records remain strictly restricted to HR Admin.')
 
 @section('content')
 <div class="space-y-12">
@@ -31,16 +33,29 @@
             </div>
         </div>
 
-        <div class="rounded-[28px] bg-[#30302a] text-[#f5f5eb] p-7 flex flex-col justify-between gap-6">
-            <div class="flex items-center justify-between gap-2">
-                <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#d2d2c8]">HITL Escalations</span>
-                <span class="px-2.5 py-0.5 rounded-full bg-[#beff50] text-[#14140f] text-[10px] font-medium uppercase tracking-[0.1em] whitespace-nowrap">Tier 3</span>
+        @if(auth()->user()->isHrAdmin())
+            <div class="rounded-[28px] bg-[#30302a] text-[#f5f5eb] p-7 flex flex-col justify-between gap-6">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#d2d2c8]">HITL Escalations</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-[#beff50] text-[#14140f] text-[10px] font-medium uppercase tracking-[0.1em] whitespace-nowrap">Tier 3</span>
+                </div>
+                <div>
+                    <div class="text-[48px] font-medium tracking-[-0.03em] leading-none tabular-nums text-[#ffffff]">{{ $kpis['hitl_escalations'] }}</div>
+                    <div class="text-[13px] text-[#d2d2c8] mt-2">Locked payroll · 0% auto-disbursed</div>
+                </div>
             </div>
-            <div>
-                <div class="text-[48px] font-medium tracking-[-0.03em] leading-none tabular-nums text-[#ffffff]">{{ $kpis['hitl_escalations'] }}</div>
-                <div class="text-[13px] text-[#d2d2c8] mt-2">Locked payroll · 0% auto-disbursed</div>
+        @else
+            <div class="rounded-[28px] bg-[#30302a] text-[#f5f5eb] p-7 flex flex-col justify-between gap-6">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#d2d2c8]">Late Incidents</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-[#beff50] text-[#14140f] text-[10px] font-medium uppercase tracking-[0.1em] whitespace-nowrap">Attendance</span>
+                </div>
+                <div>
+                    <div class="text-[48px] font-medium tracking-[-0.03em] leading-none tabular-nums text-[#ffffff]">{{ $kpis['late_incidents'] }}</div>
+                    <div class="text-[13px] text-[#d2d2c8] mt-2">Tracked across {{ $kpis['total_employees'] }} staff</div>
+                </div>
             </div>
-        </div>
+        @endif
 
         <div class="rounded-[28px] bg-[#14140f] text-[#f5f5eb] p-7 flex flex-col justify-between gap-6">
             <div class="flex items-center justify-between gap-2">
@@ -62,7 +77,11 @@
             <div class="space-y-1.5">
                 <div class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Governance Review</div>
                 <h2 class="text-[28px] font-medium tracking-[-0.03em] leading-[1.14] text-[#14140f]">Human-in-the-Loop Approval Queue</h2>
-                <p class="text-[14px] text-[#6e6e64]">Tier 2 Drafts can be approved by Manager or HR Admin. Tier 3 Payroll Escalations strictly require HR Admin sign-off.</p>
+                <p class="text-[14px] text-[#6e6e64]">
+                    {{ auth()->user()->isHrAdmin()
+                        ? 'Tier 2 Drafts can be approved by Manager or HR Admin. Tier 3 Payroll Escalations strictly require HR Admin sign-off.'
+                        : 'Showing Tier 2 Operational & Attendance Anomaly drafts. Tier 3 Payroll drafts are hidden under HR Admin RBAC.' }}
+                </p>
             </div>
             <a href="{{ route('chat.index') }}"
                class="inline-flex items-center gap-2 px-6 py-3 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">

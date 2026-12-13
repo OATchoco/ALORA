@@ -3,10 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\ActionRequest;
+use App\Models\AttendanceLog;
 use App\Models\AuditLog;
 use App\Models\Employee;
 use App\Models\PayrollDraft;
+use App\Models\PolicyDocument;
 use App\Models\Shift;
+use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,28 +18,40 @@ use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $user = $request->user();
+
+        if ($user->isStaff()) {
+            return $this->staffDashboard($user);
+        }
+
+        $isHrAdmin = $user->isHrAdmin();
+
+        $pendingQuery = ActionRequest::with(['requestedBy', 'department', 'payrollDrafts.employee'])
+            ->whereIn('status', ['pending_approval', 'pending_hitl'])
+            ->orderByDesc('autonomy_tier')
+            ->latest();
+
+        $recentQuery = ActionRequest::with(['requestedBy', 'reviewedBy', 'department'])
+            ->whereIn('status', ['auto_executed', 'approved', 'rejected'])
+            ->latest();
+
+        // Managers never see Tier 3 Payroll Drafts (strictly HR Admin clearance)
+        if (! $isHrAdmin) {
+            $pendingQuery->where('autonomy_tier', '<', 3)->where('action_type', '!=', 'payroll_draft');
+            $recentQuery->where('autonomy_tier', '<', 3)->where('action_type', '!=', 'payroll_draft');
+        }
+
         $kpis = [
             'auto_executed' => ActionRequest::where('status', 'auto_executed')->count(),
             'pending_drafts' => ActionRequest::where('status', 'pending_approval')->count(),
-            'hitl_escalations' => ActionRequest::where('status', 'pending_hitl')->count(),
+            'hitl_escalations' => $isHrAdmin ? ActionRequest::where('status', 'pending_hitl')->count() : 0,
             'rbac_blocked' => AuditLog::where('event_type', 'rbac_blocked')->count(),
             'total_employees' => Employee::count(),
             'scheduled_shifts' => Shift::count(),
+            'late_incidents' => AttendanceLog::where('status', 'late')->count(),
         ];
-
-        $pendingActions = ActionRequest::with(['requestedBy', 'department', 'payrollDrafts.employee'])
-            ->whereIn('status', ['pending_approval', 'pending_hitl'])
-            ->orderByDesc('autonomy_tier')
-            ->latest()
-            ->get();
-
-        $recentActions = ActionRequest::with(['requestedBy', 'reviewedBy', 'department'])
-            ->whereIn('status', ['auto_executed', 'approved', 'rejected'])
-            ->latest()
-            ->take(8)
-            ->get();
 
         // Objective 3 Evaluation Comparison (ALORA Prototype vs. Human HR Officer Baseline)
         $evaluationMetrics = [
@@ -71,14 +87,138 @@ class DashboardController extends Controller
 
         return view('dashboard.index', [
             'kpis' => $kpis,
-            'pendingActions' => $pendingActions,
-            'recentActions' => $recentActions,
+            'pendingActions' => $pendingQuery->get(),
+            'recentActions' => $recentQuery->take(8)->get(),
             'evaluationMetrics' => $evaluationMetrics,
         ]);
     }
 
-    public function showAction(ActionRequest $actionRequest): View
+    /**
+     * Personal Employee Self-Service Dashboard for Staff users.
+     * Shows ONLY the logged-in employee's own leave, shifts, attendance, public policies,
+     * and dynamic Month-to-Date (MTD) accrued salary based on working days completed up to today.
+     */
+    private function staffDashboard(User $user): View
     {
+        $employee = $user->employee()->with('department')->first();
+
+        $myShifts = $employee
+            ? Shift::where('employee_id', $employee->id)
+                ->whereDate('shift_date', '>=', now()->startOfWeek()->toDateString())
+                ->orderBy('shift_date')
+                ->take(8)
+                ->get()
+            : collect();
+
+        $myAttendance = $employee
+            ? AttendanceLog::where('employee_id', $employee->id)
+                ->orderByDesc('attendance_date')
+                ->take(8)
+                ->get()
+            : collect();
+
+        $publicPolicies = PolicyDocument::where('access_scope', 'public')
+            ->orderBy('code')
+            ->get();
+
+        // Calculate dynamic Month-to-Date (MTD) earned salary based on working days completed up to today
+        $monthStart = Carbon::now()->startOfMonth();
+        $today = Carbon::now()->startOfDay();
+        $monthEnd = Carbon::now()->endOfMonth();
+
+        $totalWorkdaysMonth = $this->countWeekdays($monthStart, $monthEnd);
+        $elapsedWorkdays = $this->countWeekdays($monthStart, $today);
+
+        $loggedWorkedDays = 0;
+        $absentDays = 0;
+        $lateCount = 0;
+        $onTimeCount = 0;
+
+        if ($employee) {
+            $monthLogs = AttendanceLog::where('employee_id', $employee->id)
+                ->whereBetween('attendance_date', [$monthStart->toDateString(), $today->toDateString()])
+                ->get();
+
+            $loggedWorkedDays = $monthLogs->whereIn('status', ['present', 'late'])->count();
+            $absentDays = $monthLogs->where('status', 'absent')->count();
+            $lateCount = AttendanceLog::where('employee_id', $employee->id)->where('status', 'late')->count();
+            $onTimeCount = AttendanceLog::where('employee_id', $employee->id)->where('status', 'present')->count();
+        }
+
+        $effectiveWorkedDays = min(
+            $totalWorkdaysMonth,
+            max(0, max($elapsedWorkdays, $loggedWorkedDays) - $absentDays)
+        );
+
+        $baseSalary = $employee ? (float) $employee->base_salary_rm : 0.0;
+        $allowance = $employee ? (float) $employee->allowance_rm : 0.0;
+        $monthlyGross = $baseSalary + $allowance;
+
+        $dailyBaseRate = $totalWorkdaysMonth > 0 ? round($baseSalary / $totalWorkdaysMonth, 2) : 0.0;
+        $dailyGrossRate = $totalWorkdaysMonth > 0 ? round($monthlyGross / $totalWorkdaysMonth, 2) : 0.0;
+
+        $earnedBase = round($dailyBaseRate * $effectiveWorkedDays, 2);
+        $earnedAllowance = $totalWorkdaysMonth > 0 ? round(($allowance / $totalWorkdaysMonth) * $effectiveWorkedDays, 2) : 0.0;
+        $earnedGross = round($earnedBase + $earnedAllowance, 2);
+        $estimatedEpf = round($earnedBase * 0.11, 2);
+        $estimatedSocso = $totalWorkdaysMonth > 0 ? round((19.75 / $totalWorkdaysMonth) * $effectiveWorkedDays, 2) : 0.0;
+        $earnedNet = round(max(0, $earnedGross - $estimatedEpf - $estimatedSocso), 2);
+        $progressPct = $totalWorkdaysMonth > 0 ? round(($effectiveWorkedDays / $totalWorkdaysMonth) * 100, 1) : 0.0;
+
+        $earnings = [
+            'period_label' => $today->format('F Y'),
+            'as_of_date' => $today->format('D, d M Y'),
+            'worked_days' => $effectiveWorkedDays,
+            'total_workdays' => $totalWorkdaysMonth,
+            'absent_days' => $absentDays,
+            'daily_gross_rate' => $dailyGrossRate,
+            'monthly_gross' => $monthlyGross,
+            'earned_base' => $earnedBase,
+            'earned_allowance' => $earnedAllowance,
+            'earned_gross' => $earnedGross,
+            'estimated_epf' => $estimatedEpf,
+            'estimated_socso' => $estimatedSocso,
+            'earned_net' => $earnedNet,
+            'progress_pct' => $progressPct,
+        ];
+
+        return view('dashboard.staff', [
+            'employee' => $employee,
+            'earnings' => $earnings,
+            'myShifts' => $myShifts,
+            'myAttendance' => $myAttendance,
+            'publicPolicies' => $publicPolicies,
+            'onTimeCount' => $onTimeCount,
+            'lateCount' => $lateCount,
+        ]);
+    }
+
+    private function countWeekdays(Carbon $start, Carbon $end): int
+    {
+        if ($end->lt($start)) {
+            return 0;
+        }
+
+        $count = 0;
+        $cursor = $start->copy();
+        while ($cursor->lte($end)) {
+            if (! $cursor->isWeekend()) {
+                $count++;
+            }
+            $cursor->addDay();
+        }
+
+        return $count;
+    }
+
+    public function showAction(Request $request, ActionRequest $actionRequest): View
+    {
+        if (($actionRequest->autonomy_tier === 3 || $actionRequest->action_type === 'payroll_draft')
+            && ! $request->user()->isHrAdmin()
+        ) {
+            abort(403, 'Tier 3 Payroll drafts are strictly restricted to HR Admin clearance.');
+        }
+
         $actionRequest->load(['requestedBy', 'reviewedBy', 'department', 'payrollDrafts.employee']);
 
         return view('dashboard.show-action', [

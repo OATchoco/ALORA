@@ -134,28 +134,26 @@
                 <a href="{{ route('dashboard') }}"
                    aria-current="{{ request()->routeIs('dashboard') ? 'page' : 'false' }}"
                    class="py-1 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ request()->routeIs('dashboard') ? 'text-[#14140f] border-b border-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
-                    HR Dashboard
+                    {{ $user->isStaff() ? 'My Dashboard' : 'HR Dashboard' }}
                 </a>
                 <a href="{{ $hrRecordsHome }}"
                    aria-current="{{ $isCrudRoute ? 'page' : 'false' }}"
                    class="py-1 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ $isCrudRoute ? 'text-[#14140f] border-b border-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
-                    HR Records
+                    {{ $user->isStaff() ? 'My Records' : 'HR Records' }}
                 </a>
-                <a href="{{ route('fuzzy.index') }}"
-                   aria-current="{{ request()->routeIs('fuzzy.*') ? 'page' : 'false' }}"
-                   class="py-1 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ request()->routeIs('fuzzy.*') ? 'text-[#14140f] border-b border-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
-                    Fuzzy Simulator
-                </a>
+                @if($user->isHrAdmin())
+                    <a href="{{ route('fuzzy.index') }}"
+                       aria-current="{{ request()->routeIs('fuzzy.*') ? 'page' : 'false' }}"
+                       class="py-1 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ request()->routeIs('fuzzy.*') ? 'text-[#14140f] border-b border-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
+                        Fuzzy Simulator
+                    </a>
+                @endif
                 @if($user->isManager() || $user->isHrAdmin())
                     <a href="{{ route('audit.index') }}"
                        aria-current="{{ request()->routeIs('audit.*') ? 'page' : 'false' }}"
                        class="py-1 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ request()->routeIs('audit.*') ? 'text-[#14140f] border-b border-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
                         Audit Logs
                     </a>
-                @else
-                    <span class="py-1 text-[14px] font-normal text-[#919183] whitespace-nowrap select-none" aria-disabled="true" title="Restricted to Manager & HR Admin">
-                        Audit Logs · Locked
-                    </span>
                 @endif
             </nav>
         </div>
@@ -196,13 +194,13 @@
     <div id="mobile-nav-panel" class="hidden md:hidden border-t border-[#d2d2c8] bg-[#f5f5eb] px-5 py-4 space-y-3">
         <nav class="flex flex-col gap-2">
             <a href="{{ route('chat.index') }}" class="text-[15px] font-medium {{ request()->routeIs('chat.*') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">Agent Chat</a>
-            <a href="{{ route('dashboard') }}" class="text-[15px] font-medium {{ request()->routeIs('dashboard') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">HR Dashboard</a>
-            <a href="{{ $hrRecordsHome }}" class="text-[15px] font-medium {{ $isCrudRoute ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">HR Records (CRUD)</a>
-            <a href="{{ route('fuzzy.index') }}" class="text-[15px] font-medium {{ request()->routeIs('fuzzy.*') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">Fuzzy Simulator</a>
+            <a href="{{ route('dashboard') }}" class="text-[15px] font-medium {{ request()->routeIs('dashboard') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">{{ $user->isStaff() ? 'My Dashboard' : 'HR Dashboard' }}</a>
+            <a href="{{ $hrRecordsHome }}" class="text-[15px] font-medium {{ $isCrudRoute ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">{{ $user->isStaff() ? 'My Records' : 'HR Records (CRUD)' }}</a>
+            @if($user->isHrAdmin())
+                <a href="{{ route('fuzzy.index') }}" class="text-[15px] font-medium {{ request()->routeIs('fuzzy.*') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">Fuzzy Simulator</a>
+            @endif
             @if($user->isManager() || $user->isHrAdmin())
                 <a href="{{ route('audit.index') }}" class="text-[15px] font-medium {{ request()->routeIs('audit.*') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">Audit Logs</a>
-            @else
-                <span class="text-[15px] text-[#919183]">Audit Logs · Locked</span>
             @endif
         </nav>
         <div class="pt-3 border-t border-[#d2d2c8] flex flex-wrap gap-2">

@@ -29,13 +29,28 @@ class AloraPrototypeTest extends TestCase
             ->assertRedirect(route('chat.index'));
 
         $this->get(route('chat.index'))->assertOk();
-        $this->get(route('dashboard'))->assertOk();
-        $this->get(route('fuzzy.index'))->assertOk();
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('My Earned Salary')
+            ->assertDontSee('Monthly Payroll Draft')
+            ->assertDontSee('Ahmad Bin Razak');
+        $this->get(route('fuzzy.index'))->assertForbidden();
         $this->get(route('audit.index'))->assertForbidden();
 
-        // HR Admin can access /audit-logs
+        // Manager cannot access /fuzzy-simulator and does not see Tier 3 Payroll Draft on /dashboard
+        $manager = User::where('email', 'manager@alora.demo')->firstOrFail();
+        $this->actingAs($manager)->get(route('fuzzy.index'))->assertForbidden();
+        $this->actingAs($manager)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Operations Manager Dashboard')
+            ->assertSee('Attendance Anomaly Draft')
+            ->assertDontSee('Monthly Payroll Draft');
+
+        // HR Admin can access /fuzzy-simulator, /audit-logs, and full /dashboard including Payroll Draft
         $admin = User::where('email', 'admin@alora.demo')->firstOrFail();
+        $this->actingAs($admin)->get(route('fuzzy.index'))->assertOk();
         $this->actingAs($admin)->get(route('audit.index'))->assertOk();
+        $this->actingAs($admin)->get(route('dashboard'))->assertOk()->assertSee('Monthly Payroll Draft');
     }
 
     public function test_mamdani_fuzzy_service_tiers_and_simulator_endpoint(): void
@@ -56,8 +71,19 @@ class AloraPrototypeTest extends TestCase
         $this->assertSame(3, $tier3['autonomy_tier']);
         $this->assertGreaterThanOrEqual(60, $tier3['risk_score']);
 
+        // Fuzzy Simulator endpoint is restricted to HR Admin only
         $staff = User::where('email', 'staff@alora.demo')->firstOrFail();
         $this->actingAs($staff)
+            ->postJson(route('fuzzy.evaluate'), [
+                'intent_confidence' => 0.92,
+                'impact_magnitude' => 92,
+                'data_sensitivity' => 95,
+                'action_reversibility' => 15,
+            ])
+            ->assertForbidden();
+
+        $admin = User::where('email', 'admin@alora.demo')->firstOrFail();
+        $this->actingAs($admin)
             ->postJson(route('fuzzy.evaluate'), [
                 'intent_confidence' => 0.92,
                 'impact_magnitude' => 92,

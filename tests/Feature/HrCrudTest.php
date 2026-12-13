@@ -220,10 +220,13 @@ class HrCrudTest extends TestCase
             ->assertSee('Compensation Hidden')
             ->assertDontSee('Confidential Compensation');
 
-        // Staff can view public policy & shift, but is blocked from hr_admin policy & employee profile
+        // Staff can view public policy & own shift, but is blocked from hr_admin policy, other staff shifts & employee profile
+        $ownShift = Shift::where('employee_id', $staff->employee->id)->firstOrFail();
+        $otherShift = Shift::where('employee_id', '!=', $staff->employee->id)->firstOrFail();
         $this->actingAs($staff)->get(route('policies.show', $publicPolicy))->assertOk()->assertSee($publicPolicy->title);
         $this->actingAs($staff)->get(route('policies.show', $hrPolicy))->assertForbidden();
-        $this->actingAs($staff)->get(route('shifts.show', $shift))->assertOk();
+        $this->actingAs($staff)->get(route('shifts.show', $ownShift))->assertOk();
+        $this->actingAs($staff)->get(route('shifts.show', $otherShift))->assertForbidden();
         $this->actingAs($staff)->get(route('employees.show', $emp))->assertForbidden();
     }
 }

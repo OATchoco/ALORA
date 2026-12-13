@@ -37,13 +37,16 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/chat/send', [ChatController::class, 'send'])->name('chat.send');
     Route::post('/chat/clear', [ChatController::class, 'clear'])->name('chat.clear');
 
-    // Interactive Mamdani Fuzzy Simulator (All 3 roles)
-    Route::get('/fuzzy-simulator', [FuzzySimulatorController::class, 'index'])->name('fuzzy.index');
-    Route::post('/fuzzy-simulator/evaluate', [FuzzySimulatorController::class, 'evaluate'])->name('fuzzy.evaluate');
+    // Interactive Mamdani Fuzzy Simulator (HR Admin only)
+    Route::middleware('role:hr_admin')->group(function (): void {
+        Route::get('/fuzzy-simulator', [FuzzySimulatorController::class, 'index'])->name('fuzzy.index');
+        Route::post('/fuzzy-simulator/evaluate', [FuzzySimulatorController::class, 'evaluate'])->name('fuzzy.evaluate');
+    });
 
     // Dashboard & HITL Queue
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/action-requests/{actionRequest}', [DashboardController::class, 'showAction'])
+        ->middleware('role:manager,hr_admin')
         ->name('actions.show');
     Route::post('/action-requests/{actionRequest}/approve', [DashboardController::class, 'approve'])
         ->middleware('role:manager,hr_admin')

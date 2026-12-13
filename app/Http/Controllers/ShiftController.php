@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AttendanceLog;
 use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Employee;
@@ -66,9 +67,10 @@ class ShiftController extends Controller
 
         $rosterDepartments = $deptQuery->get();
 
-        // Fetch shifts for the selected 7-day window
+        // Fetch active (non-cancelled) shifts for the selected 7-day window
         $weekShiftsQuery = Shift::with(['employee', 'department'])
-            ->whereBetween('shift_date', [$weekStart->toDateString(), $weekEnd->toDateString()]);
+            ->whereBetween('shift_date', [$weekStart->toDateString(), $weekEnd->toDateString()])
+            ->where('status', '!=', 'cancelled');
 
         if ($selectedDeptId) {
             $weekShiftsQuery->where('department_id', $selectedDeptId);
@@ -102,6 +104,16 @@ class ShiftController extends Controller
                 $dailyTotalHours[$dKey] += $hours;
                 $dailyHeadcount[$dKey] += 1;
             }
+        }
+
+        // Overlay approved/recorded leave days from attendance_logs (status = 'on_leave')
+        $leaveLogs = AttendanceLog::whereBetween('attendance_date', [$weekStart->toDateString(), $weekEnd->toDateString()])
+            ->where('status', 'on_leave')
+            ->get();
+
+        $leaveGrid = [];
+        foreach ($leaveLogs as $log) {
+            $leaveGrid[$log->employee_id][$log->attendance_date->toDateString()] = $log;
         }
 
         $thisWeekCount = Shift::whereBetween('shift_date', [
@@ -142,6 +154,7 @@ class ShiftController extends Controller
             'nextWeekCount' => $nextWeekCount,
             'rosterDepartments' => $rosterDepartments,
             'shiftGrid' => $shiftGrid,
+            'leaveGrid' => $leaveGrid,
             'employeeHours' => $employeeHours,
             'dailyTotalHours' => $dailyTotalHours,
             'dailyHeadcount' => $dailyHeadcount,

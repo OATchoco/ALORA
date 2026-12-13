@@ -34,6 +34,18 @@ class ChatController extends Controller
                 'color' => 'emerald',
             ],
             [
+                'label' => '18 Dec Leave + Reschedule (Tier 1 Auto)',
+                'prompt' => 'On 18 December Tan Wei Ming will take an annual leave, redo the scheduling for that day',
+                'badge' => 'Tier 1 Auto',
+                'color' => 'emerald',
+            ],
+            [
+                'label' => 'Cancel 18 Dec Leave + Refund (Tier 1 Auto)',
+                'prompt' => 'Cancel the leave for Tan Wei Ming on 18 December and reschedule the shift',
+                'badge' => 'Tier 1 Auto',
+                'color' => 'emerald',
+            ],
+            [
                 'label' => 'Check Attendance Anomalies (Tier 2 Draft)',
                 'prompt' => 'Check attendance anomalies for Operations',
                 'badge' => 'Tier 2 Draft',

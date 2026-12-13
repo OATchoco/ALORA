@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\ActionRequest;
+use App\Models\AttendanceLog;
 use App\Models\AuditLog;
+use App\Models\Employee;
 use App\Models\PayrollDraft;
 use App\Models\Shift;
 use App\Models\User;
@@ -191,5 +193,84 @@ class AloraPrototypeTest extends TestCase
         $tier2->refresh();
         $this->assertSame('rejected', $tier2->status);
         $this->assertSame('Employee had approved medical appointment', $tier2->review_comment);
+    }
+
+    public function test_tier1_leave_reschedule_and_cancel_leave_restores_balance(): void
+    {
+        $staff = User::where('email', 'staff@alora.demo')->firstOrFail();
+        $manager = User::where('email', 'manager@alora.demo')->firstOrFail();
+        $tan = Employee::where('employee_code', 'EMP-005')->firstOrFail();
+        $initialBalance = (int) $tan->annual_leave_balance;
+
+        // Staff is blocked pre-SQL
+        $this->actingAs($staff)
+            ->postJson(route('chat.send'), [
+                'prompt' => 'on 18 december tan wei ming will take an annual leave redo the scheduling for that day',
+            ])
+            ->assertOk()
+            ->assertJsonPath('response.status', 'rbac_blocked');
+
+        // Manager records annual leave for Tan Wei Ming on 18 Dec & rebalances Operations shifts
+        $this->actingAs($manager)
+            ->postJson(route('chat.send'), [
+                'prompt' => 'on 18 december tan wei ming will take an annual leave redo the scheduling for that day',
+            ])
+            ->assertOk()
+            ->assertJsonPath('response.status', 'tier1_auto_executed')
+            ->assertJsonPath('response.intent', 'leave_and_reschedule')
+            ->assertJsonPath('response.fuzzy.autonomy_tier', 1);
+
+        $tan->refresh();
+        $this->assertSame($initialBalance - 1, (int) $tan->annual_leave_balance);
+        $this->assertDatabaseHas('attendance_logs', [
+            'employee_id' => $tan->id,
+            'attendance_date' => '2026-12-18',
+            'status' => 'on_leave',
+        ]);
+        $this->assertDatabaseMissing('shifts', [
+            'employee_id' => $tan->id,
+            'shift_date' => '2026-12-18',
+        ]);
+        $this->assertSame(4, Shift::where('department_id', $tan->department_id)->whereDate('shift_date', '2026-12-18')->count());
+
+        // Idempotency: re-running same leave prompt does NOT double-deduct
+        $this->actingAs($manager)
+            ->postJson(route('chat.send'), [
+                'prompt' => 'on 18 december tan wei ming will take an annual leave redo the scheduling for that day',
+            ])
+            ->assertOk();
+        $this->assertSame($initialBalance - 1, (int) $tan->fresh()->annual_leave_balance);
+
+        // Cancel leave prompt refunds +1 annual leave & restores Tan Wei Ming to 18 Dec shift roster
+        $this->actingAs($manager)
+            ->postJson(route('chat.send'), [
+                'prompt' => 'cancel the leave for tan wei ming on 18 december and rescheduled the shift',
+            ])
+            ->assertOk()
+            ->assertJsonPath('response.status', 'tier1_auto_executed')
+            ->assertJsonPath('response.intent', 'leave_cancel_and_reschedule')
+            ->assertJsonPath('response.fuzzy.autonomy_tier', 1);
+
+        $tan->refresh();
+        $this->assertSame($initialBalance, (int) $tan->annual_leave_balance);
+        $this->assertDatabaseMissing('attendance_logs', [
+            'employee_id' => $tan->id,
+            'attendance_date' => '2026-12-18',
+            'status' => 'on_leave',
+        ]);
+        $this->assertDatabaseHas('shifts', [
+            'employee_id' => $tan->id,
+            'shift_date' => '2026-12-18',
+        ]);
+        $this->assertSame(5, Shift::where('department_id', $tan->department_id)->whereDate('shift_date', '2026-12-18')->count());
+
+        // Idempotency: cancelling again does NOT over-refund
+        $this->actingAs($manager)
+            ->postJson(route('chat.send'), [
+                'prompt' => 'cancel the leave for tan wei ming on 18 december and rescheduled the shift',
+            ])
+            ->assertOk()
+            ->assertJsonPath('response.status', 'allowed');
+        $this->assertSame($initialBalance, (int) $tan->fresh()->annual_leave_balance);
     }
 }

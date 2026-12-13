@@ -38,6 +38,14 @@ class AloraAgentService
             return $this->handlePayrollDraftAction($user, $prompt);
         }
 
+        if ($this->isCancelLeaveAndReschedulePrompt($normalized)) {
+            return $this->handleCancelLeaveAndRescheduleAction($user, $prompt, $normalized);
+        }
+
+        if ($this->isLeaveAndReschedulePrompt($normalized)) {
+            return $this->handleLeaveAndRescheduleAction($user, $prompt, $normalized);
+        }
+
         if ($this->matchesAny($normalized, ['schedule', 'shift', 'roster', 'break'])) {
             return $this->handleShiftSchedulingAction($user, $prompt, $normalized);
         }
@@ -286,6 +294,512 @@ class AloraAgentService
             ],
             'citations' => ['POL-SHIFT-01 (Standard Shift & Break Guidelines)'],
             'action_request_id' => $actionRequest->id,
+            'roster_week' => $nextMonday->toDateString(),
+            'roster_label' => "Open Next Week's Roster Board",
+        ];
+    }
+
+    /**
+     * Tier 1 Autonomous Execution: Record employee leave for a specific date and rebalance department shifts that day.
+     */
+    private function handleLeaveAndRescheduleAction(User $user, string $prompt, string $normalized): array
+    {
+        $scopeChecked = 'manager / hr_admin (Leave & Shift Reschedule)';
+
+        if ($user->isStaff()) {
+            AuditLog::create([
+                'user_id' => $user->id,
+                'event_type' => 'rbac_blocked',
+                'user_role' => $user->role,
+                'intent' => 'leave_and_reschedule',
+                'rbac_scope_checked' => $scopeChecked,
+                'status' => 'blocked',
+                'prompt_text' => $prompt,
+                'details' => 'Staff role cannot record leave deductions or reschedule departmental shifts.',
+            ]);
+
+            return [
+                'status' => 'rbac_blocked',
+                'intent' => 'leave_and_reschedule',
+                'rbac_scope_checked' => $scopeChecked,
+                'rbac_allowed' => false,
+                'fuzzy' => null,
+                'message' => 'Access Denied (Pre-Retrieval RBAC): Recording employee leave and rescheduling departmental shifts requires Manager or HR Admin clearance. This request was blocked before querying or updating MySQL.',
+                'table' => null,
+                'citations' => [],
+                'action_request_id' => null,
+            ];
+        }
+
+        $employee = $this->resolveEmployeeFromPrompt($normalized);
+        $targetDate = $this->resolveTargetDateFromPrompt($normalized);
+
+        if (! $employee || ! $targetDate) {
+            return [
+                'status' => 'allowed',
+                'intent' => 'leave_and_reschedule',
+                'rbac_scope_checked' => $scopeChecked,
+                'rbac_allowed' => true,
+                'fuzzy' => $this->fuzzy->evaluate(0.45, 20, 15, 90),
+                'message' => 'I could not identify both the employee and the exact date to reschedule. Please specify both, for example: "On 18 December Tan Wei Ming will take an annual leave, redo the scheduling for that day".',
+                'table' => null,
+                'citations' => ['POL-SHIFT-01 (Standard Shift & Break Guidelines)', 'POL-LEAVE-01 (Annual & Medical Leave Policy)'],
+                'action_request_id' => null,
+            ];
+        }
+
+        $leaveType = $this->detectLeaveType($normalized);
+        $balanceCol = $leaveType === 'medical' ? 'medical_leave_balance' : 'annual_leave_balance';
+        $leaveLabel = $leaveType === 'medical' ? 'Medical Leave' : 'Annual Leave';
+        $dateStr = $targetDate->toDateString();
+
+        // High confidence, single-day localized impact, low sensitivity, high reversibility -> Tier 1 Auto
+        $fuzzy = $this->fuzzy->evaluate(0.93, 22, 20, 88);
+
+        $existingLog = AttendanceLog::where('employee_id', $employee->id)
+            ->whereDate('attendance_date', $dateStr)
+            ->first();
+
+        $alreadyOnLeave = $existingLog && $existingLog->status === 'on_leave';
+
+        if (! $alreadyOnLeave && (int) $employee->{$balanceCol} < 1) {
+            return [
+                'status' => 'allowed',
+                'intent' => 'leave_and_reschedule',
+                'rbac_scope_checked' => $scopeChecked,
+                'rbac_allowed' => true,
+                'fuzzy' => $fuzzy,
+                'message' => "Cannot record {$leaveLabel} for {$employee->full_name} ({$employee->employee_code}) on {$targetDate->format('D, d M Y')}: remaining {$leaveLabel} balance is 0 days.",
+                'table' => null,
+                'citations' => ['POL-LEAVE-01 (Annual & Medical Leave Policy)'],
+                'action_request_id' => null,
+            ];
+        }
+
+        $department = $employee->department;
+        $balanceBefore = (int) $employee->{$balanceCol};
+        $balanceAfter = $alreadyOnLeave ? $balanceBefore : max(0, $balanceBefore - 1);
+        $scheduleRows = [];
+        $rebalancedCount = 0;
+
+        $actionRequest = DB::transaction(function () use (
+            $user,
+            $employee,
+            $department,
+            $targetDate,
+            $dateStr,
+            $leaveType,
+            $leaveLabel,
+            $balanceCol,
+            $alreadyOnLeave,
+            $balanceBefore,
+            $balanceAfter,
+            $fuzzy,
+            $prompt,
+            &$scheduleRows,
+            &$rebalancedCount
+        ) {
+            if (! $alreadyOnLeave) {
+                $employee->update([$balanceCol => $balanceAfter]);
+            }
+
+            // Capture previous shift (if any) and remove employee's shift for that day
+            $removedShift = Shift::where('employee_id', $employee->id)
+                ->whereDate('shift_date', $dateStr)
+                ->first();
+
+            $scheduledIn = $removedShift?->start_time ?? '08:00:00';
+
+            // Record on_leave status in attendance_logs
+            AttendanceLog::updateOrCreate(
+                [
+                    'employee_id' => $employee->id,
+                    'attendance_date' => $dateStr,
+                ],
+                [
+                    'scheduled_in' => $scheduledIn,
+                    'actual_in' => null,
+                    'actual_out' => null,
+                    'late_minutes' => 0,
+                    'status' => 'on_leave',
+                    'remarks' => "{$leaveLabel} — rescheduled via ALORA",
+                ]
+            );
+
+            $prevShiftNote = $removedShift
+                ? ucfirst($removedShift->shift_type).' ('.substr($removedShift->start_time, 0, 5).'–'.substr($removedShift->end_time, 0, 5).') removed'
+                : 'No prior shift';
+
+            Shift::where('employee_id', $employee->id)
+                ->whereDate('shift_date', $dateStr)
+                ->delete();
+
+            $scheduleRows[] = [
+                $employee->employee_code,
+                $employee->full_name,
+                'ON LEAVE ('.ucfirst($leaveType).')',
+                '—',
+                "{$balanceBefore} → {$balanceAfter} days",
+                $alreadyOnLeave ? 'Already on leave (no double deduction)' : $prevShiftNote,
+            ];
+
+            // Rebalance remaining active staff in the same department for that specific day
+            $onLeaveEmployeeIds = AttendanceLog::whereDate('attendance_date', $dateStr)
+                ->where('status', 'on_leave')
+                ->pluck('employee_id')
+                ->all();
+
+            $activePeers = Employee::where('department_id', $department->id)
+                ->whereNotIn('id', $onLeaveEmployeeIds)
+                ->orderBy('employee_code')
+                ->get();
+
+            $shiftTemplates = [
+                ['type' => 'morning', 'start' => '08:00:00', 'end' => '17:00:00', 'break' => 60],
+                ['type' => 'afternoon', 'start' => '13:00:00', 'end' => '22:00:00', 'break' => 60],
+            ];
+
+            foreach ($activePeers as $idx => $peer) {
+                $tpl = $shiftTemplates[$idx % count($shiftTemplates)];
+
+                Shift::updateOrCreate(
+                    [
+                        'employee_id' => $peer->id,
+                        'shift_date' => $dateStr,
+                    ],
+                    [
+                        'department_id' => $department->id,
+                        'shift_type' => $tpl['type'],
+                        'start_time' => $tpl['start'],
+                        'end_time' => $tpl['end'],
+                        'break_minutes' => $tpl['break'],
+                        'status' => 'scheduled',
+                        'created_by_user_id' => $user->id,
+                        'auto_generated' => true,
+                    ]
+                );
+
+                $rebalancedCount++;
+                $scheduleRows[] = [
+                    $peer->employee_code,
+                    $peer->full_name,
+                    ucfirst($tpl['type']).' Shift',
+                    substr($tpl['start'], 0, 5).'–'.substr($tpl['end'], 0, 5),
+                    '8h (60m break)',
+                    'Rebalanced coverage',
+                ];
+            }
+
+            $req = ActionRequest::create([
+                'requested_by_user_id' => $user->id,
+                'department_id' => $department->id,
+                'action_type' => 'leave_and_reschedule',
+                'title' => "{$leaveLabel} & Shift Rebalance — {$employee->full_name} ({$targetDate->format('d M Y')})",
+                'summary' => "Recorded {$leaveLabel} for {$employee->full_name} on {$targetDate->format('D, d M Y')} (balance {$balanceBefore}→{$balanceAfter} days), removed their shift, and rebalanced {$rebalancedCount} {$department->name} staff.",
+                'risk_score' => $fuzzy['risk_score'],
+                'autonomy_tier' => $fuzzy['autonomy_tier'],
+                'tier_label' => $fuzzy['tier_label'],
+                'status' => 'auto_executed',
+                'fuzzy_inputs' => $fuzzy['inputs'],
+                'fuzzy_trace' => $fuzzy['fired_rules'],
+                'payload' => [
+                    'employee_code' => $employee->employee_code,
+                    'employee_name' => $employee->full_name,
+                    'department' => $department->name,
+                    'target_date' => $dateStr,
+                    'leave_type' => $leaveType,
+                    'balance_before' => $balanceBefore,
+                    'balance_after' => $balanceAfter,
+                    'rebalanced_staff_count' => $rebalancedCount,
+                    'preview' => $scheduleRows,
+                ],
+                'reviewed_by_user_id' => $user->id,
+                'reviewed_at' => now(),
+                'review_comment' => 'Auto-executed under Tier 1 Fuzzy Autonomy.',
+            ]);
+
+            AuditLog::create([
+                'user_id' => $user->id,
+                'action_request_id' => $req->id,
+                'event_type' => 'tier1_auto_executed',
+                'user_role' => $user->role,
+                'intent' => 'leave_and_reschedule',
+                'rbac_scope_checked' => 'manager / hr_admin (Leave & Shift Reschedule)',
+                'risk_score' => $fuzzy['risk_score'],
+                'autonomy_tier' => $fuzzy['autonomy_tier'],
+                'status' => 'executed',
+                'prompt_text' => $prompt,
+                'details' => "Tier 1 Auto-Executed: Logged {$leaveLabel} for {$employee->full_name} ({$employee->employee_code}) on {$dateStr} ({$balanceBefore}→{$balanceAfter} days) and rebalanced {$rebalancedCount} {$department->name} shifts.",
+                'metadata' => [
+                    'employee_id' => $employee->id,
+                    'target_date' => $dateStr,
+                    'leave_type' => $leaveType,
+                    'balance_before' => $balanceBefore,
+                    'balance_after' => $balanceAfter,
+                ],
+            ]);
+
+            return $req;
+        });
+
+        $deductionNote = $alreadyOnLeave
+            ? "{$employee->full_name} was already marked on leave for {$targetDate->format('D, d M Y')}, so leave balance stayed at {$balanceAfter} days (no double deduction)."
+            : "{$leaveLabel} balance updated from {$balanceBefore} → {$balanceAfter} days.";
+
+        return [
+            'status' => 'tier1_auto_executed',
+            'intent' => 'leave_and_reschedule',
+            'rbac_scope_checked' => $scopeChecked,
+            'rbac_allowed' => true,
+            'fuzzy' => $fuzzy,
+            'message' => "Tier 1 Autonomous Execution Complete: Recorded {$leaveLabel} for {$employee->full_name} ({$employee->employee_code}) on {$targetDate->format('D, d M Y')}, removed their shift, and rebalanced {$rebalancedCount} remaining {$department->name} staff across Morning & Afternoon coverage.\n{$deductionNote}",
+            'table' => [
+                'headers' => ['Code', 'Employee', 'Assignment', 'Hours', 'Leave / Net', 'Action Taken'],
+                'rows' => $scheduleRows,
+            ],
+            'citations' => ['POL-LEAVE-01 (Annual & Medical Leave Policy)', 'POL-SHIFT-01 (Standard Shift & Break Guidelines)'],
+            'action_request_id' => $actionRequest->id,
+            'roster_week' => $targetDate->copy()->startOfWeek(Carbon::MONDAY)->toDateString(),
+            'roster_label' => 'Open '.$targetDate->format('d M').' Roster Board',
+        ];
+    }
+
+    /**
+     * Tier 1 Autonomous Execution: Cancel an employee's leave on a specific date, refund leave balance (+1), and reschedule shifts.
+     */
+    private function handleCancelLeaveAndRescheduleAction(User $user, string $prompt, string $normalized): array
+    {
+        $scopeChecked = 'manager / hr_admin (Leave Cancel & Reschedule)';
+
+        if ($user->isStaff()) {
+            AuditLog::create([
+                'user_id' => $user->id,
+                'event_type' => 'rbac_blocked',
+                'user_role' => $user->role,
+                'intent' => 'leave_cancel_and_reschedule',
+                'rbac_scope_checked' => $scopeChecked,
+                'status' => 'blocked',
+                'prompt_text' => $prompt,
+                'details' => 'Staff role cannot cancel leave balances or reschedule departmental shifts.',
+            ]);
+
+            return [
+                'status' => 'rbac_blocked',
+                'intent' => 'leave_cancel_and_reschedule',
+                'rbac_scope_checked' => $scopeChecked,
+                'rbac_allowed' => false,
+                'fuzzy' => null,
+                'message' => 'Access Denied (Pre-Retrieval RBAC): Cancelling leave records and rescheduling departmental shifts requires Manager or HR Admin clearance. This request was blocked before querying or updating MySQL.',
+                'table' => null,
+                'citations' => [],
+                'action_request_id' => null,
+            ];
+        }
+
+        $employee = $this->resolveEmployeeFromPrompt($normalized);
+        $targetDate = $this->resolveTargetDateFromPrompt($normalized);
+
+        if (! $employee || ! $targetDate) {
+            return [
+                'status' => 'allowed',
+                'intent' => 'leave_cancel_and_reschedule',
+                'rbac_scope_checked' => $scopeChecked,
+                'rbac_allowed' => true,
+                'fuzzy' => $this->fuzzy->evaluate(0.45, 20, 15, 90),
+                'message' => 'Please specify both the employee and the date to cancel leave for, e.g.: "Cancel the leave for Tan Wei Ming on 18 December and reschedule the shift".',
+                'table' => null,
+                'citations' => ['POL-LEAVE-01 (Annual & Medical Leave Policy)'],
+                'action_request_id' => null,
+            ];
+        }
+
+        $dateStr = $targetDate->toDateString();
+        $existingLeave = AttendanceLog::where('employee_id', $employee->id)
+            ->whereDate('attendance_date', $dateStr)
+            ->where('status', 'on_leave')
+            ->first();
+
+        $fuzzy = $this->fuzzy->evaluate(0.94, 20, 18, 90);
+
+        if (! $existingLeave) {
+            AuditLog::create([
+                'user_id' => $user->id,
+                'event_type' => 'qa_allowed',
+                'user_role' => $user->role,
+                'intent' => 'leave_cancel_and_reschedule',
+                'rbac_scope_checked' => $scopeChecked,
+                'risk_score' => $fuzzy['risk_score'],
+                'autonomy_tier' => $fuzzy['autonomy_tier'],
+                'status' => 'allowed',
+                'prompt_text' => $prompt,
+                'details' => "No active on_leave record found for {$employee->full_name} on {$dateStr}; balance unchanged.",
+            ]);
+
+            return [
+                'status' => 'allowed',
+                'intent' => 'leave_cancel_and_reschedule',
+                'rbac_scope_checked' => $scopeChecked,
+                'rbac_allowed' => true,
+                'fuzzy' => $fuzzy,
+                'message' => "No active leave record was found for {$employee->full_name} ({$employee->employee_code}) on {$targetDate->format('D, d M Y')}. Their Annual Leave balance remains unchanged at {$employee->annual_leave_balance} days (no duplicate refund applied).",
+                'table' => null,
+                'citations' => ['POL-LEAVE-01 (Annual & Medical Leave Policy)'],
+                'action_request_id' => null,
+            ];
+        }
+
+        $remarksLower = strtolower((string) $existingLeave->remarks);
+        $leaveType = (str_contains($remarksLower, 'medical') || $this->detectLeaveType($normalized) === 'medical')
+            ? 'medical'
+            : 'annual';
+        $balanceCol = $leaveType === 'medical' ? 'medical_leave_balance' : 'annual_leave_balance';
+        $leaveLabel = $leaveType === 'medical' ? 'Medical Leave' : 'Annual Leave';
+
+        $department = $employee->department;
+        $balanceBefore = (int) $employee->{$balanceCol};
+        $balanceAfter = $balanceBefore + 1;
+        $scheduleRows = [];
+        $rescheduledCount = 0;
+
+        $actionRequest = DB::transaction(function () use (
+            $user,
+            $employee,
+            $department,
+            $existingLeave,
+            $targetDate,
+            $dateStr,
+            $leaveType,
+            $leaveLabel,
+            $balanceCol,
+            $balanceBefore,
+            $balanceAfter,
+            $fuzzy,
+            $prompt,
+            &$scheduleRows,
+            &$rescheduledCount
+        ) {
+            // 1. Add back +1 leave day
+            $employee->update([$balanceCol => $balanceAfter]);
+
+            // 2. Remove the on_leave attendance record for that date
+            $existingLeave->delete();
+
+            // 3. Rebalance full active department team (now including the returned employee)
+            $stillOnLeaveIds = AttendanceLog::whereDate('attendance_date', $dateStr)
+                ->where('status', 'on_leave')
+                ->pluck('employee_id')
+                ->all();
+
+            $activeTeam = Employee::where('department_id', $department->id)
+                ->whereNotIn('id', $stillOnLeaveIds)
+                ->orderBy('employee_code')
+                ->get();
+
+            $shiftTemplates = [
+                ['type' => 'morning', 'start' => '08:00:00', 'end' => '17:00:00', 'break' => 60],
+                ['type' => 'afternoon', 'start' => '13:00:00', 'end' => '22:00:00', 'break' => 60],
+            ];
+
+            foreach ($activeTeam as $idx => $member) {
+                $tpl = $shiftTemplates[$idx % count($shiftTemplates)];
+
+                Shift::updateOrCreate(
+                    [
+                        'employee_id' => $member->id,
+                        'shift_date' => $dateStr,
+                    ],
+                    [
+                        'department_id' => $department->id,
+                        'shift_type' => $tpl['type'],
+                        'start_time' => $tpl['start'],
+                        'end_time' => $tpl['end'],
+                        'break_minutes' => $tpl['break'],
+                        'status' => 'scheduled',
+                        'created_by_user_id' => $user->id,
+                        'auto_generated' => true,
+                    ]
+                );
+
+                $rescheduledCount++;
+                $isReturned = $member->id === $employee->id;
+
+                $scheduleRows[] = [
+                    $member->employee_code,
+                    $member->full_name,
+                    ucfirst($tpl['type']).' Shift',
+                    substr($tpl['start'], 0, 5).'–'.substr($tpl['end'], 0, 5),
+                    $isReturned ? "{$balanceBefore} → {$balanceAfter} days (+1)" : '8h (60m break)',
+                    $isReturned ? 'Leave cancelled & restored to roster' : 'Rebalanced coverage',
+                ];
+            }
+
+            $req = ActionRequest::create([
+                'requested_by_user_id' => $user->id,
+                'department_id' => $department->id,
+                'action_type' => 'leave_cancel_and_reschedule',
+                'title' => "Cancel {$leaveLabel} & Reschedule — {$employee->full_name} ({$targetDate->format('d M Y')})",
+                'summary' => "Cancelled {$leaveLabel} for {$employee->full_name} on {$targetDate->format('D, d M Y')}, restored balance ({$balanceBefore}→{$balanceAfter} days), and rescheduled {$rescheduledCount} {$department->name} staff.",
+                'risk_score' => $fuzzy['risk_score'],
+                'autonomy_tier' => $fuzzy['autonomy_tier'],
+                'tier_label' => $fuzzy['tier_label'],
+                'status' => 'auto_executed',
+                'fuzzy_inputs' => $fuzzy['inputs'],
+                'fuzzy_trace' => $fuzzy['fired_rules'],
+                'payload' => [
+                    'employee_code' => $employee->employee_code,
+                    'employee_name' => $employee->full_name,
+                    'department' => $department->name,
+                    'target_date' => $dateStr,
+                    'leave_type' => $leaveType,
+                    'balance_before' => $balanceBefore,
+                    'balance_after' => $balanceAfter,
+                    'rescheduled_staff_count' => $rescheduledCount,
+                    'preview' => $scheduleRows,
+                ],
+                'reviewed_by_user_id' => $user->id,
+                'reviewed_at' => now(),
+                'review_comment' => 'Auto-executed under Tier 1 Fuzzy Autonomy.',
+            ]);
+
+            AuditLog::create([
+                'user_id' => $user->id,
+                'action_request_id' => $req->id,
+                'event_type' => 'tier1_auto_executed',
+                'user_role' => $user->role,
+                'intent' => 'leave_cancel_and_reschedule',
+                'rbac_scope_checked' => 'manager / hr_admin (Leave Cancel & Reschedule)',
+                'risk_score' => $fuzzy['risk_score'],
+                'autonomy_tier' => $fuzzy['autonomy_tier'],
+                'status' => 'executed',
+                'prompt_text' => $prompt,
+                'details' => "Tier 1 Auto-Executed: Cancelled {$leaveLabel} for {$employee->full_name} ({$employee->employee_code}) on {$dateStr}, restored balance {$balanceBefore}→{$balanceAfter} days, and rescheduled {$rescheduledCount} {$department->name} shifts.",
+                'metadata' => [
+                    'employee_id' => $employee->id,
+                    'target_date' => $dateStr,
+                    'leave_type' => $leaveType,
+                    'balance_before' => $balanceBefore,
+                    'balance_after' => $balanceAfter,
+                ],
+            ]);
+
+            return $req;
+        });
+
+        return [
+            'status' => 'tier1_auto_executed',
+            'intent' => 'leave_cancel_and_reschedule',
+            'rbac_scope_checked' => $scopeChecked,
+            'rbac_allowed' => true,
+            'fuzzy' => $fuzzy,
+            'message' => "Tier 1 Autonomous Execution Complete: Cancelled {$leaveLabel} for {$employee->full_name} ({$employee->employee_code}) on {$targetDate->format('D, d M Y')}, added back +1 day to {$leaveLabel} balance ({$balanceBefore} → {$balanceAfter} days), and rescheduled {$rescheduledCount} {$department->name} staff for full shift coverage.",
+            'table' => [
+                'headers' => ['Code', 'Employee', 'Assignment', 'Hours', 'Leave / Net', 'Action Taken'],
+                'rows' => $scheduleRows,
+            ],
+            'citations' => ['POL-LEAVE-01 (Annual & Medical Leave Policy)', 'POL-SHIFT-01 (Standard Shift & Break Guidelines)'],
+            'action_request_id' => $actionRequest->id,
+            'roster_week' => $targetDate->copy()->startOfWeek(Carbon::MONDAY)->toDateString(),
+            'roster_label' => 'Open '.$targetDate->format('d M').' Roster Board',
         ];
     }
 
@@ -647,6 +1161,152 @@ class AloraAgentService
             'citations' => ["{$topDoc->code}: {$topDoc->title} (Scope: {$topDoc->access_scope})"],
             'action_request_id' => null,
         ];
+    }
+
+    private function isCancelLeaveAndReschedulePrompt(string $normalized): bool
+    {
+        $hasCancel = $this->matchesAny($normalized, ['cancel', 'revert', 'revoke', 'undo', 'remove', 'batal', 'batalkan']);
+        $hasLeave = $this->matchesAny($normalized, ['leave', 'cuti', 'mc', 'annual', 'medical']);
+
+        return $hasCancel && $hasLeave;
+    }
+
+    private function isLeaveAndReschedulePrompt(string $normalized): bool
+    {
+        $hasLeave = $this->matchesAny($normalized, [
+            'annual leave', 'medical leave', 'take leave', 'taking leave',
+            'on leave', 'apply leave', 'cuti', 'sick leave', 'will take an annual',
+            'will take a medical', 'will take leave', 'takes leave', 'took leave',
+        ]) || preg_match('/\bmc\b/', $normalized) === 1;
+
+        if (! $hasLeave) {
+            return false;
+        }
+
+        // Ignore generic policy questions that don't mention rescheduling or a specific employee
+        $hasReschedule = $this->matchesAny($normalized, [
+            'redo', 'reschedule', 'rescheduled', 'scheduling', 'schedule',
+            'shift', 'roster', 'cover', 'replace', 'jadual',
+        ]);
+
+        if ($hasReschedule) {
+            return true;
+        }
+
+        // Pure pre-SQL routing: route to leave handler if reschedule keyword or explicit date is present
+        return $this->resolveTargetDateFromPrompt($normalized) !== null;
+    }
+
+    private function detectLeaveType(string $normalized): string
+    {
+        if ($this->matchesAny($normalized, ['medical', 'sick', 'cuti sakit']) || preg_match('/\bmc\b/', $normalized) === 1) {
+            return 'medical';
+        }
+
+        return 'annual';
+    }
+
+    private function resolveEmployeeFromPrompt(string $normalized): ?Employee
+    {
+        $employees = Employee::with('department')->orderBy('employee_code')->get();
+
+        // Pass 1: exact full name or employee code
+        foreach ($employees as $emp) {
+            if (str_contains($normalized, strtolower($emp->full_name))
+                || str_contains($normalized, strtolower($emp->employee_code))) {
+                return $emp;
+            }
+        }
+
+        // Pass 2: multi-word name chunk or distinctive token (skip generic Malay honorifics/patronymics)
+        $ignoreTokens = ['bin', 'binti', 'encik', 'puan', 'en', 'pn', 'dr', 'a/l', 'a/p'];
+
+        foreach ($employees as $emp) {
+            $parts = array_values(array_filter(
+                preg_split('/\s+/', strtolower($emp->full_name)) ?: [],
+                fn (string $p) => strlen($p) >= 3 && ! in_array($p, $ignoreTokens, true)
+            ));
+
+            // Check any consecutive 2-word phrase first (e.g. "tan wei", "wei ming")
+            for ($i = 0; $i < count($parts) - 1; $i++) {
+                $pair = $parts[$i].' '.$parts[$i + 1];
+                if (str_contains($normalized, $pair)) {
+                    return $emp;
+                }
+            }
+        }
+
+        foreach ($employees as $emp) {
+            $parts = array_values(array_filter(
+                preg_split('/\s+/', strtolower($emp->full_name)) ?: [],
+                fn (string $p) => strlen($p) >= 4 && ! in_array($p, $ignoreTokens, true)
+            ));
+
+            foreach ($parts as $token) {
+                if (preg_match('/\b'.preg_quote($token, '/').'\b/', $normalized) === 1) {
+                    return $emp;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function resolveTargetDateFromPrompt(string $normalized): ?Carbon
+    {
+        // Map Bahasa Melayu month names to English for Carbon parsing
+        $cleaned = str_replace(
+            ['januari', 'februari', 'mac', 'mei', 'jun', 'julai', 'ogos', 'oktober', 'disember'],
+            ['january', 'february', 'march', 'may', 'june', 'july', 'august', 'october', 'december'],
+            $normalized
+        );
+
+        $currentYear = Carbon::now()->year;
+        $monthsPattern = 'january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec';
+
+        // 1. ISO YYYY-MM-DD
+        if (preg_match('/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/', $cleaned, $m)) {
+            try {
+                return Carbon::createFromDate((int) $m[1], (int) $m[2], (int) $m[3])->startOfDay();
+            } catch (\Throwable) {
+            }
+        }
+
+        // 2. DD Month [YYYY] (e.g. "18 december", "18th dec 2026")
+        if (preg_match('/\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?('.$monthsPattern.')(?:\s+(20\d{2}))?\b/', $cleaned, $m)) {
+            $year = ! empty($m[3]) ? (int) $m[3] : $currentYear;
+            try {
+                return Carbon::parse("{$m[1]} {$m[2]} {$year}")->startOfDay();
+            } catch (\Throwable) {
+            }
+        }
+
+        // 3. Month DD [YYYY] (e.g. "december 18", "dec 18th 2026")
+        if (preg_match('/\b('.$monthsPattern.')\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(20\d{2}))?\b/', $cleaned, $m)) {
+            $year = ! empty($m[3]) ? (int) $m[3] : $currentYear;
+            try {
+                return Carbon::parse("{$m[2]} {$m[1]} {$year}")->startOfDay();
+            } catch (\Throwable) {
+            }
+        }
+
+        // 4. DD/MM/YYYY or DD-MM-YYYY
+        if (preg_match('/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](20\d{2})\b/', $cleaned, $m)) {
+            try {
+                return Carbon::createFromDate((int) $m[3], (int) $m[2], (int) $m[1])->startOfDay();
+            } catch (\Throwable) {
+            }
+        }
+
+        // 5. Relative keywords
+        if ($this->matchesAny($cleaned, ['tomorrow', 'esok'])) {
+            return Carbon::tomorrow();
+        }
+        if ($this->matchesAny($cleaned, ['today', 'hari ini'])) {
+            return Carbon::today();
+        }
+
+        return null;
     }
 
     private function resolveDepartment(string $normalized): ?Department

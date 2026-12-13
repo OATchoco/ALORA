@@ -91,6 +91,7 @@
                     <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-[#ffffff] border border-[#14140f]"></span> Morning</span>
                     <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-[#f5f5eb] border border-[#6e6e64]"></span> Afternoon</span>
                     <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-[#beff50] border border-[#14140f]"></span> Your Shift</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-[#14140f] border border-[#beff50]"></span> On Leave</span>
                     <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-[#30302a]"></span> OFF</span>
                 </div>
 
@@ -183,7 +184,10 @@
                             </td>
 
                             @foreach($weekDays as $day)
-                                @php $cell = $shiftGrid[$emp->id][$day['date']] ?? null; @endphp
+                                @php
+                                    $cell = $shiftGrid[$emp->id][$day['date']] ?? null;
+                                    $leaveLog = $leaveGrid[$emp->id][$day['date']] ?? null;
+                                @endphp
                                 @if($cell)
                                     @php
                                         $s = $cell['shift'];
@@ -207,6 +211,23 @@
                                     </td>
                                     <td class="border border-[#d2d2c8] px-1 py-2.5 text-center tabular-nums font-medium text-[#14140f] {{ $isMe ? 'bg-[#beff50]/75' : 'bg-[#f5f5eb]/60' }}">
                                         {{ rtrim(rtrim(number_format($cell['hours'], 1), '0'), '.') }}
+                                    </td>
+                                @elseif($leaveLog)
+                                    @php
+                                        $leaveShort = str_contains(strtolower((string) $leaveLog->remarks), 'medical') ? 'MC' : 'AL';
+                                    @endphp
+                                    <td colspan="2" class="border border-[#14140f] bg-[#14140f] text-center py-2 px-1" title="{{ $emp->full_name }} · {{ $leaveLog->remarks ?: 'On Leave' }}">
+                                        @if($canManage)
+                                            <a href="{{ route('attendance.show', $leaveLog) }}" class="inline-flex items-center justify-center gap-1 text-[10px] font-medium uppercase tracking-[0.1em] text-[#beff50] hover:underline whitespace-nowrap">
+                                                <span>LEAVE</span>
+                                                <span class="px-1.5 py-0.5 rounded-full bg-[#30302a] text-[8px] text-[#f5f5eb]">{{ $leaveShort }}</span>
+                                            </a>
+                                        @else
+                                            <span class="inline-flex items-center justify-center gap-1 text-[10px] font-medium uppercase tracking-[0.1em] text-[#beff50] whitespace-nowrap">
+                                                <span>LEAVE</span>
+                                                <span class="px-1.5 py-0.5 rounded-full bg-[#30302a] text-[8px] text-[#f5f5eb]">{{ $leaveShort }}</span>
+                                            </span>
+                                        @endif
                                     </td>
                                 @else
                                     <!-- Solid Dark OFF Block (Domino's Style) -->

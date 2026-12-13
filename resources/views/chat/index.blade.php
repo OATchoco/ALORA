@@ -181,6 +181,11 @@
                                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
                                         <span>Review Action #{{ $res['action_request_id'] }} in HITL Queue &rarr;</span>
                                     </a>
+                                @elseif(($res['status'] ?? '') === 'tier1_auto_executed')
+                                    <a href="{{ route('shifts.index', ['week' => 'next']) }}"
+                                       class="inline-flex items-center gap-2 px-5 py-2.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
+                                        <span>Open Next Week's Roster Board &rarr;</span>
+                                    </a>
                                 @endif
                             </div>
 

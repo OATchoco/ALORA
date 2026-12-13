@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\Shift;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -15,46 +16,174 @@ class ShiftController extends Controller
 {
     public function index(Request $request): View
     {
-        $query = Shift::with(['employee', 'department', 'createdBy'])
-            ->orderByDesc('shift_date')
-            ->orderBy('start_time');
+        $thisWeekStart = Carbon::now()->startOfWeek(Carbon::MONDAY);
+        $nextWeekStart = $thisWeekStart->copy()->addWeek();
 
-        // Staff users only see their own personal shift roster
-        if ($request->user()->isStaff()) {
-            $employeeId = $request->user()->employee?->id;
-            $query->where('employee_id', $employeeId ?? 0);
+        $weekParam = $request->string('week')->toString();
+        if ($weekParam === 'next') {
+            $weekStart = $nextWeekStart->copy();
+        } elseif ($weekParam !== '') {
+            try {
+                $weekStart = Carbon::parse($weekParam)->startOfWeek(Carbon::MONDAY);
+            } catch (\Throwable) {
+                $weekStart = $thisWeekStart->copy();
+            }
+        } else {
+            $weekStart = $thisWeekStart->copy();
         }
 
-        if ($request->filled('department_id')) {
-            $query->where('department_id', $request->integer('department_id'));
+        $weekEnd = $weekStart->copy()->addDays(6);
+        $todayStr = Carbon::now()->toDateString();
+
+        $weekStatus = match (true) {
+            $weekStart->equalTo($thisWeekStart) => 'Current Week',
+            $weekStart->gt($thisWeekStart) => 'Upcoming Week',
+            default => 'Past Week',
+        };
+
+        $weekDays = [];
+        for ($i = 0; $i < 7; $i++) {
+            $d = $weekStart->copy()->addDays($i);
+            $weekDays[] = [
+                'date' => $d->toDateString(),
+                'day' => strtoupper($d->format('D')),
+                'short' => $d->format('d-M'),
+                'is_today' => $d->toDateString() === $todayStr,
+                'is_weekend' => $d->isWeekend(),
+            ];
+        }
+
+        $selectedDeptId = $request->filled('department_id') ? $request->integer('department_id') : null;
+
+        // Departments ordered with Operations first (primary shift team)
+        $deptQuery = Department::with(['employees' => fn ($q) => $q->orderBy('employee_code')])
+            ->orderByRaw("CASE WHEN code = 'OPS' THEN 0 WHEN code = 'ENG' THEN 1 ELSE 2 END")
+            ->orderBy('name');
+
+        if ($selectedDeptId) {
+            $deptQuery->where('id', $selectedDeptId);
+        }
+
+        $rosterDepartments = $deptQuery->get();
+
+        // Fetch shifts for the selected 7-day window
+        $weekShiftsQuery = Shift::with(['employee', 'department'])
+            ->whereBetween('shift_date', [$weekStart->toDateString(), $weekEnd->toDateString()]);
+
+        if ($selectedDeptId) {
+            $weekShiftsQuery->where('department_id', $selectedDeptId);
         }
 
         if ($request->filled('shift_type')) {
-            $query->where('shift_type', $request->string('shift_type')->toString());
+            $weekShiftsQuery->where('shift_type', $request->string('shift_type')->toString());
         }
 
+        $weekShifts = $weekShiftsQuery->orderBy('start_time')->get();
+
+        // Build lookup matrix: $shiftGrid[employee_id][YYYY-MM-DD] = ['shift' => Shift, 'hours' => float, 'label' => string]
+        $shiftGrid = [];
+        $employeeHours = [];
+        $dailyTotalHours = array_fill_keys(array_column($weekDays, 'date'), 0.0);
+        $dailyHeadcount = array_fill_keys(array_column($weekDays, 'date'), 0);
+
+        foreach ($weekShifts as $s) {
+            $dKey = $s->shift_date->toDateString();
+            $hours = $this->calculateShiftHours($s->start_time, $s->end_time, (int) $s->break_minutes);
+            $label = $this->formatCompactRange($s->start_time, $s->end_time);
+
+            $shiftGrid[$s->employee_id][$dKey] = [
+                'shift' => $s,
+                'hours' => $hours,
+                'label' => $label,
+            ];
+
+            $employeeHours[$s->employee_id] = ($employeeHours[$s->employee_id] ?? 0.0) + $hours;
+            if (isset($dailyTotalHours[$dKey])) {
+                $dailyTotalHours[$dKey] += $hours;
+                $dailyHeadcount[$dKey] += 1;
+            }
+        }
+
+        $thisWeekCount = Shift::whereBetween('shift_date', [
+            $thisWeekStart->toDateString(),
+            $thisWeekStart->copy()->addDays(6)->toDateString(),
+        ])->count();
+
+        $nextWeekCount = Shift::whereBetween('shift_date', [
+            $nextWeekStart->toDateString(),
+            $nextWeekStart->copy()->addDays(6)->toDateString(),
+        ])->count();
+
+        // Paginated CRUD list table (for Manager & HR Admin management)
+        $listQuery = Shift::with(['employee', 'department', 'createdBy'])
+            ->orderByDesc('shift_date')
+            ->orderBy('start_time');
+
+        if ($selectedDeptId) {
+            $listQuery->where('department_id', $selectedDeptId);
+        }
+        if ($request->filled('shift_type')) {
+            $listQuery->where('shift_type', $request->string('shift_type')->toString());
+        }
         if ($request->filled('shift_date')) {
-            $query->whereDate('shift_date', $request->string('shift_date')->toString());
+            $listQuery->whereDate('shift_date', $request->string('shift_date')->toString());
         }
 
         return view('shifts.index', [
-            'shifts' => $query->paginate(12)->withQueryString(),
+            'weekStart' => $weekStart,
+            'weekEnd' => $weekEnd,
+            'weekStatus' => $weekStatus,
+            'weekDays' => $weekDays,
+            'thisWeekStart' => $thisWeekStart->toDateString(),
+            'nextWeekStart' => $nextWeekStart->toDateString(),
+            'prevWeekStart' => $weekStart->copy()->subWeek()->toDateString(),
+            'followingWeekStart' => $weekStart->copy()->addWeek()->toDateString(),
+            'thisWeekCount' => $thisWeekCount,
+            'nextWeekCount' => $nextWeekCount,
+            'rosterDepartments' => $rosterDepartments,
+            'shiftGrid' => $shiftGrid,
+            'employeeHours' => $employeeHours,
+            'dailyTotalHours' => $dailyTotalHours,
+            'dailyHeadcount' => $dailyHeadcount,
+            'weeklyGrandTotalHours' => array_sum($dailyTotalHours),
+            'shifts' => $listQuery->paginate(12)->withQueryString(),
             'departments' => Department::orderBy('name')->get(),
-            'filters' => $request->only(['department_id', 'shift_type', 'shift_date']),
+            'filters' => $request->only(['department_id', 'shift_type', 'shift_date', 'week']),
+            'currentEmployeeId' => $request->user()->employee?->id,
         ]);
     }
 
-    public function show(Request $request, Shift $shift): View
+    public function show(Shift $shift): View
     {
-        if ($request->user()->isStaff() && $shift->employee_id !== $request->user()->employee?->id) {
-            abort(403, 'You can only view your own assigned shifts.');
-        }
-
         $shift->load(['employee', 'department', 'createdBy']);
 
         return view('shifts.show', [
             'shift' => $shift,
         ]);
+    }
+
+    private function calculateShiftHours(string $startTime, string $endTime, int $breakMinutes): float
+    {
+        $start = Carbon::createFromFormat('H:i:s', strlen($startTime) === 5 ? $startTime.':00' : $startTime);
+        $end = Carbon::createFromFormat('H:i:s', strlen($endTime) === 5 ? $endTime.':00' : $endTime);
+        if ($end->lte($start)) {
+            $end->addDay();
+        }
+        $netMinutes = max(0, $start->diffInMinutes($end) - $breakMinutes);
+
+        return round($netMinutes / 60, 1);
+    }
+
+    private function formatCompactRange(string $startTime, string $endTime): string
+    {
+        $fmt = static function (string $t): string {
+            [$h, $m] = explode(':', $t);
+            $hInt = (int) $h;
+
+            return $m === '00' ? (string) $hInt : "{$hInt}:{$m}";
+        };
+
+        return $fmt($startTime).'–'.$fmt($endTime);
     }
 
     public function create(): View

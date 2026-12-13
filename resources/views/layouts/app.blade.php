@@ -123,7 +123,7 @@
             <!-- Primary Ghost Text Nav Links -->
             @php
                 $isCrudRoute = request()->routeIs('employees.*', 'policies.*', 'shifts.*', 'attendance.*', 'departments.*');
-                $hrRecordsHome = ($user->isManager() || $user->isHrAdmin()) ? route('employees.index') : route('policies.index');
+                $hrRecordsHome = ($user->isManager() || $user->isHrAdmin()) ? route('employees.index') : route('shifts.index');
             @endphp
             <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-6">
                 <a href="{{ route('chat.index') }}"

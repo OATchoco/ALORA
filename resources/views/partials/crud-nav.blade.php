@@ -3,12 +3,13 @@
     $tabs = [];
     if ($u->isManager() || $u->isHrAdmin()) {
         $tabs[] = ['route' => 'employees.index', 'match' => 'employees.*', 'label' => 'Employees'];
-    }
-    $tabs[] = ['route' => 'policies.index', 'match' => 'policies.*', 'label' => 'Policies (RAG)'];
-    $tabs[] = ['route' => 'shifts.index', 'match' => 'shifts.*', 'label' => 'Shifts'];
-    if ($u->isManager() || $u->isHrAdmin()) {
+        $tabs[] = ['route' => 'shifts.index', 'match' => 'shifts.*', 'label' => 'Shift Roster'];
+        $tabs[] = ['route' => 'policies.index', 'match' => 'policies.*', 'label' => 'Policies (RAG)'];
         $tabs[] = ['route' => 'attendance.index', 'match' => 'attendance.*', 'label' => 'Attendance'];
         $tabs[] = ['route' => 'departments.index', 'match' => 'departments.*', 'label' => 'Departments'];
+    } else {
+        $tabs[] = ['route' => 'shifts.index', 'match' => 'shifts.*', 'label' => 'Weekly Shift Roster'];
+        $tabs[] = ['route' => 'policies.index', 'match' => 'policies.*', 'label' => 'Policies (RAG)'];
     }
 @endphp
 

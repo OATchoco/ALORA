@@ -150,7 +150,7 @@
                         <div>
                             <div class="font-medium tabular-nums text-[#14140f]">{{ $log->attendance_date->format('D, d M Y') }}</div>
                             <div class="text-[12px] text-[#6e6e64] tabular-nums mt-0.5">
-                                In: {{ $log->actual_in ? substr($log->actual_in, 0, 5) : '—' }} · Out: {{ $log->actual_out ? substr($log->actual_out, 0, 5) : '—' }}
+                                In: {{ $log->actual_in ? substr($log->actual_in, 0, 5) : '—' }} · Out: {{ $log->actual_out ? substr($log->actual_out, 0, 5) : ($log->actual_in && in_array($log->status, ['present', 'late'], true) ? 'On Duty' : '—') }}
                                 @if($log->remarks) · {{ $log->remarks }} @endif
                             </div>
                         </div>

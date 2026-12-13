@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AttendanceLog;
 use App\Models\AuditLog;
 use App\Models\Employee;
+use App\Services\DailyAttendanceSimulationService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,8 +14,10 @@ use Illuminate\View\View;
 
 class AttendanceLogController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, DailyAttendanceSimulationService $attendanceSim): View
     {
+        $attendanceSim->syncIfDue();
+
         $query = AttendanceLog::with('employee.department')
             ->orderByDesc('attendance_date')
             ->latest('id');
@@ -31,7 +34,18 @@ class AttendanceLogController extends Controller
             'logs' => $query->paginate(12)->withQueryString(),
             'employees' => Employee::orderBy('full_name')->get(),
             'filters' => $request->only(['employee_id', 'status']),
+            'liveSummary' => $attendanceSim->getTodayLiveSummary(),
         ]);
+    }
+
+    public function sync(Request $request, DailyAttendanceSimulationService $attendanceSim): RedirectResponse
+    {
+        $result = $attendanceSim->syncUpToNow();
+
+        return redirect()->route('attendance.index')->with(
+            'status',
+            "Live shift attendance synced (MYT): {$result['clocked_in']} new clock-in(s), {$result['clocked_out']} clock-out(s) recorded."
+        );
     }
 
     public function show(AttendanceLog $attendance): View

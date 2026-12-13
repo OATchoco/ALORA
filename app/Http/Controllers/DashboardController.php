@@ -10,6 +10,7 @@ use App\Models\PayrollDraft;
 use App\Models\PolicyDocument;
 use App\Models\Shift;
 use App\Models\User;
+use App\Services\DailyAttendanceSimulationService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,8 +19,10 @@ use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, DailyAttendanceSimulationService $attendanceSim): View
     {
+        $attendanceSim->syncIfDue();
+
         $user = $request->user();
 
         if ($user->isStaff()) {

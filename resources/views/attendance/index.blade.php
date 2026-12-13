@@ -9,6 +9,60 @@
 <div class="space-y-8">
     @include('partials.crud-nav')
 
+    <!-- Real-Time Auto Clock-In / Clock-Out Live Status Strip -->
+    @if(!empty($liveSummary))
+        <section aria-label="Real-time attendance auto-sync status" class="rounded-[28px] bg-[#14140f] text-[#f5f5eb] p-6 sm:p-7 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <div class="space-y-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-3 py-0.5 rounded-full bg-[#beff50] text-[#14140f] text-[10px] font-medium uppercase tracking-[0.1em]">
+                            Live Auto Clock-In / Out
+                        </span>
+                        <span class="text-[12px] text-[#d2d2c8] tabular-nums">{{ $liveSummary['myt_now'] }}</span>
+                    </div>
+                    <p class="text-[13px] text-[#d2d2c8]">
+                        Automatically clocks scheduled staff in/out around shift times each day with realistic daily variation (at most 1 late staff per department per day).
+                    </p>
+                </div>
+                <form method="POST" action="{{ route('attendance.sync') }}">
+                    @csrf
+                    <button type="submit"
+                            class="px-5 py-2.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer">
+                        Sync Now
+                    </button>
+                </form>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div class="rounded-[18px] bg-[#30302a] px-4 py-3">
+                    <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#b9b9b7]">Shifts Today</div>
+                    <div class="text-[22px] font-medium tabular-nums text-[#ffffff] mt-0.5">{{ $liveSummary['scheduled_today'] }}</div>
+                </div>
+                <div class="rounded-[18px] bg-[#30302a] px-4 py-3">
+                    <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#b9b9b7]">On Duty Now</div>
+                    <div class="text-[22px] font-medium tabular-nums text-[#beff50] mt-0.5">{{ $liveSummary['on_duty'] }}</div>
+                </div>
+                <div class="rounded-[18px] bg-[#30302a] px-4 py-3">
+                    <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#b9b9b7]">Clocked Out</div>
+                    <div class="text-[22px] font-medium tabular-nums text-[#ffffff] mt-0.5">{{ $liveSummary['completed'] }}</div>
+                </div>
+                <div class="rounded-[18px] bg-[#30302a] px-4 py-3">
+                    <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#b9b9b7]">Upcoming Today</div>
+                    <div class="text-[22px] font-medium tabular-nums text-[#ffffff] mt-0.5">
+                        {{ $liveSummary['upcoming'] }}
+                        @if($liveSummary['next_shift_window'])
+                            <span class="text-[11px] font-normal text-[#b9b9b7]">({{ $liveSummary['next_shift_window'] }})</span>
+                        @endif
+                    </div>
+                </div>
+                <div class="rounded-[18px] bg-[#30302a] px-4 py-3">
+                    <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#b9b9b7]">Late Today</div>
+                    <div class="text-[22px] font-medium tabular-nums text-[#beff50] mt-0.5">{{ $liveSummary['late_today'] }}</div>
+                </div>
+            </div>
+        </section>
+    @endif
+
     <!-- Filter & Create Toolbar -->
     <div class="flex flex-wrap items-end justify-between gap-4">
         <form method="GET" action="{{ route('attendance.index') }}" class="flex-1 min-w-[280px] rounded-[28px] bg-[#f5f5eb] p-5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
@@ -54,7 +108,7 @@
                 <tr>
                     <th scope="col" class="px-4 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Date</th>
                     <th scope="col" class="px-4 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Employee</th>
-                    <th scope="col" class="px-4 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Scheduled / Actual</th>
+                    <th scope="col" class="px-4 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Shift · Clock In / Out</th>
                     <th scope="col" class="px-4 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Late (Min)</th>
                     <th scope="col" class="px-4 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Status</th>
                     <th scope="col" class="px-4 py-3.5 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Remarks</th>
@@ -77,7 +131,18 @@
                             <div class="text-[12px] text-[#6e6e64]">{{ $log->employee->employee_code }} · {{ $log->employee->department->name }}</div>
                         </td>
                         <td class="px-4 py-4 tabular-nums text-[#14140f] whitespace-nowrap">
-                            {{ substr($log->scheduled_in, 0, 5) }} &rarr; {{ $log->actual_in ? substr($log->actual_in, 0, 5) : '—' }}
+                            <div class="font-medium">
+                                In {{ $log->actual_in ? substr($log->actual_in, 0, 5) : '—' }}
+                                &rarr;
+                                @if($log->actual_out)
+                                    Out {{ substr($log->actual_out, 0, 5) }}
+                                @elseif($log->actual_in && in_array($log->status, ['present', 'late'], true))
+                                    <span class="px-2 py-0.5 rounded-full bg-[#beff50] text-[#14140f] text-[10px] font-medium uppercase tracking-[0.08em]">On Duty</span>
+                                @else
+                                    Out —
+                                @endif
+                            </div>
+                            <div class="text-[11px] text-[#6e6e64]">Sched. {{ substr($log->scheduled_in, 0, 5) }}</div>
                         </td>
                         <td class="px-4 py-4 tabular-nums font-medium text-[#14140f] whitespace-nowrap">
                             {{ $log->late_minutes > 0 ? $log->late_minutes.' min' : '0' }}

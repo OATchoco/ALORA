@@ -9,7 +9,9 @@ use App\Models\Employee;
 use App\Models\PayrollDraft;
 use App\Models\Shift;
 use App\Models\User;
+use App\Services\DailyAttendanceSimulationService;
 use App\Services\MamdaniFuzzyService;
+use Carbon\Carbon;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -272,5 +274,45 @@ class AloraPrototypeTest extends TestCase
             ->assertOk()
             ->assertJsonPath('response.status', 'allowed');
         $this->assertSame($initialBalance, (int) $tan->fresh()->annual_leave_balance);
+    }
+
+    public function test_daily_attendance_simulator_is_progressive_and_caps_lateness_to_max_one_per_department(): void
+    {
+        $simulator = app(DailyAttendanceSimulationService::class);
+        $opsDept = Employee::where('employee_code', 'EMP-001')->firstOrFail()->department_id;
+
+        // Create 5 morning shifts (08:00-17:00) for Operations on 2026-12-21
+        $opsStaff = Employee::where('department_id', $opsDept)->orderBy('employee_code')->get();
+        foreach ($opsStaff as $emp) {
+            Shift::updateOrCreate(
+                ['employee_id' => $emp->id, 'shift_date' => '2026-12-21'],
+                [
+                    'department_id' => $opsDept,
+                    'shift_type' => 'morning',
+                    'start_time' => '08:00:00',
+                    'end_time' => '17:00:00',
+                    'break_minutes' => 60,
+                    'status' => 'scheduled',
+                    'auto_generated' => true,
+                ]
+            );
+        }
+
+        // At 06:00 MYT: nobody has clocked in yet
+        $simulator->syncUpToNow(Carbon::parse('2026-12-21 06:00:00', 'Asia/Kuala_Lumpur'), 0);
+        $this->assertSame(0, AttendanceLog::whereDate('attendance_date', '2026-12-21')->count());
+
+        // At 09:30 MYT: all 5 staff clocked in (on duty, actual_out still null), at most 1 late in OPS
+        $simulator->syncUpToNow(Carbon::parse('2026-12-21 09:30:00', 'Asia/Kuala_Lumpur'), 0);
+        $midDayLogs = AttendanceLog::whereDate('attendance_date', '2026-12-21')->get();
+        $this->assertSame(5, $midDayLogs->count());
+        $this->assertTrue($midDayLogs->every(fn ($l) => $l->actual_in !== null && $l->actual_out === null));
+        $this->assertLessThanOrEqual(1, $midDayLogs->where('status', 'late')->count());
+
+        // At 18:00 MYT: all 5 staff automatically clocked out around 17:00-17:17
+        $simulator->syncUpToNow(Carbon::parse('2026-12-21 18:00:00', 'Asia/Kuala_Lumpur'), 0);
+        $endDayLogs = AttendanceLog::whereDate('attendance_date', '2026-12-21')->get();
+        $this->assertTrue($endDayLogs->every(fn ($l) => $l->actual_in !== null && $l->actual_out !== null));
+        $this->assertLessThanOrEqual(1, $endDayLogs->where('status', 'late')->count());
     }
 }

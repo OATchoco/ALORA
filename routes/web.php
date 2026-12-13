@@ -108,6 +108,7 @@ Route::middleware('auth')->group(function (): void {
     // 4. Attendance Logs: Manager & HR Admin full CRUD (feeds Tier 2 Anomaly Detection)
     Route::middleware('role:manager,hr_admin')->group(function (): void {
         Route::get('/attendance', [AttendanceLogController::class, 'index'])->name('attendance.index');
+        Route::post('/attendance/sync', [AttendanceLogController::class, 'sync'])->name('attendance.sync');
         Route::get('/attendance/create', [AttendanceLogController::class, 'create'])->name('attendance.create');
         Route::post('/attendance', [AttendanceLogController::class, 'store'])->name('attendance.store');
         Route::get('/attendance/{attendance}', [AttendanceLogController::class, 'show'])->name('attendance.show');

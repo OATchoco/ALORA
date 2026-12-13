@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\DB;
 class AloraAgentService
 {
     public function __construct(
-        private readonly MamdaniFuzzyService $fuzzy
+        private readonly MamdaniFuzzyService $fuzzy,
+        private readonly DailyAttendanceSimulationService $attendanceSim
     ) {}
 
     /**
@@ -189,6 +190,8 @@ class AloraAgentService
                 'action_request_id' => null,
             ];
         }
+
+        $this->attendanceSim->syncIfDue();
 
         $department = $this->resolveDepartment($normalized) ?? Department::where('code', 'OPS')->firstOrFail();
         $employees = Employee::where('department_id', $department->id)->orderBy('employee_code')->get();
@@ -834,6 +837,8 @@ class AloraAgentService
                 'action_request_id' => null,
             ];
         }
+
+        $this->attendanceSim->syncIfDue();
 
         $department = $this->resolveDepartment($normalized) ?? Department::where('code', 'OPS')->firstOrFail();
 

@@ -178,17 +178,26 @@
                     <tr>
                         <th class="px-4 py-3 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Period</th>
                         <th class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Base (RM)</th>
-                        <th class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">EPF + SOCSO + Late</th>
+                        <th class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Allow + Encash</th>
+                        <th class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">EPF (11%)</th>
+                        <th class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">SOCSO (RM)</th>
+                        <th class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Late Ded. (RM)</th>
                         <th class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Net Draft (RM)</th>
                         <th class="px-4 py-3 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Status</th>
                     </tr>
                     </thead>
                     <tbody class="divide-y divide-[#d2d2c8]">
                     @foreach($employee->payrollDrafts as $draft)
+                        @php $lateDed = (float) $draft->late_deduction_rm; @endphp
                         <tr>
                             <td class="px-4 py-3 font-medium tabular-nums">{{ $draft->pay_period }}</td>
                             <td class="px-4 py-3 text-right tabular-nums">RM {{ number_format((float) $draft->base_salary_rm, 2) }}</td>
-                            <td class="px-4 py-3 text-right tabular-nums text-[#6e6e64]">RM {{ number_format((float) $draft->epf_deduction_rm + (float) $draft->socso_deduction_rm + (float) $draft->late_deduction_rm, 2) }}</td>
+                            <td class="px-4 py-3 text-right tabular-nums text-[#14140f]">RM {{ number_format((float) $draft->allowance_rm + (float) $draft->leave_encashment_rm, 2) }}</td>
+                            <td class="px-4 py-3 text-right tabular-nums text-[#6e6e64]">-RM {{ number_format((float) $draft->epf_deduction_rm, 2) }}</td>
+                            <td class="px-4 py-3 text-right tabular-nums text-[#6e6e64]">-RM {{ number_format((float) $draft->socso_deduction_rm, 2) }}</td>
+                            <td class="px-4 py-3 text-right tabular-nums {{ $lateDed > 0 ? 'font-medium text-[#14140f]' : 'text-[#6e6e64]' }}">
+                                {{ $lateDed > 0 ? '-RM '.number_format($lateDed, 2) : 'RM 0.00' }}
+                            </td>
                             <td class="px-4 py-3 text-right tabular-nums font-medium">RM {{ number_format((float) $draft->net_salary_rm, 2) }}</td>
                             <td class="px-4 py-3"><span class="px-3 py-1 rounded-full bg-[#f5f5eb] text-[10px] font-medium uppercase tracking-[0.1em]">{{ str_replace('_', ' ', $draft->status) }}</span></td>
                         </tr>

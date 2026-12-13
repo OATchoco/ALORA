@@ -1011,7 +1011,9 @@ class AloraAgentService
                     $emp->full_name,
                     'RM '.number_format($base, 2),
                     'RM '.number_format($allowance + $encashment, 2),
-                    'RM '.number_format($epf + $socso + $lateDeduction, 2),
+                    '-RM '.number_format($epf, 2),
+                    '-RM '.number_format($socso, 2),
+                    $lateDeduction > 0 ? '-RM '.number_format($lateDeduction, 2) : 'RM 0.00',
                     'RM '.number_format($net, 2),
                 ];
             }
@@ -1021,7 +1023,7 @@ class AloraAgentService
                     'pay_period' => $payPeriod,
                     'employee_count' => $employees->count(),
                     'total_net_rm' => round($totalNet, 2),
-                    'headers' => ['Code', 'Employee', 'Base (RM)', 'Allow + Encash', 'Deductions (EPF/SOCSO/Late)', 'Net Draft (RM)'],
+                    'headers' => ['Code', 'Employee', 'Base (RM)', 'Allow + Encash', 'EPF (11%)', 'SOCSO (RM)', 'Late Ded. (RM)', 'Net Draft (RM)'],
                     'rows' => $previewRows,
                 ],
             ]);
@@ -1052,7 +1054,7 @@ class AloraAgentService
             'fuzzy' => $fuzzy,
             'message' => "Tier 3 Human-Only Escalation (Action #{$actionRequest->id}): Simulated payroll draft for {$payPeriod} (Total Net: RM ".number_format($totalNet, 2).") has been saved to payroll_drafts and LOCKED in the HR Admin HITL Queue. ALORA never executes live payment disbursement.",
             'table' => [
-                'headers' => ['Code', 'Employee', 'Base (RM)', 'Allow + Encash', 'Deductions (EPF/SOCSO/Late)', 'Net Draft (RM)'],
+                'headers' => ['Code', 'Employee', 'Base (RM)', 'Allow + Encash', 'EPF (11%)', 'SOCSO (RM)', 'Late Ded. (RM)', 'Net Draft (RM)'],
                 'rows' => array_slice($previewRows, 0, 8),
             ],
             'citations' => ['POL-PAY-01 (Monthly Payroll & Statutory Deduction SOP)'],

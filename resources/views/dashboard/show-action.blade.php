@@ -59,24 +59,58 @@
                     <h2 class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Action Draft Payload</h2>
                 </div>
                 <div class="overflow-x-auto">
-                    <table class="min-w-full divide-y divide-[#d2d2c8] text-[13px]">
-                        <thead class="bg-[#ffffff]">
-                        <tr>
-                            @foreach($action->payload['headers'] ?? [] as $h)
-                                <th class="px-4 py-3 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">{{ $h }}</th>
-                            @endforeach
-                        </tr>
-                        </thead>
-                        <tbody class="divide-y divide-[#d2d2c8]">
-                        @foreach($action->payload['rows'] as $row)
+                    @if($action->action_type === 'payroll_draft' && $action->payrollDrafts->isNotEmpty())
+                        <table class="min-w-full divide-y divide-[#d2d2c8] text-[13px]">
+                            <thead class="bg-[#ffffff]">
                             <tr>
-                                @foreach($row as $cell)
-                                    <td class="px-4 py-3 whitespace-nowrap tabular-nums">{{ $cell }}</td>
+                                <th class="px-4 py-3 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Code</th>
+                                <th class="px-4 py-3 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Employee</th>
+                                <th class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Base (RM)</th>
+                                <th class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Allow + Encash</th>
+                                <th class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">EPF (11%)</th>
+                                <th class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">SOCSO (RM)</th>
+                                <th class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Late Ded. (RM)</th>
+                                <th class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Net Draft (RM)</th>
+                            </tr>
+                            </thead>
+                            <tbody class="divide-y divide-[#d2d2c8]">
+                            @foreach($action->payrollDrafts as $draft)
+                                @php $lateDed = (float) $draft->late_deduction_rm; @endphp
+                                <tr>
+                                    <td class="px-4 py-3 whitespace-nowrap tabular-nums font-medium">{{ $draft->employee->employee_code }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap">{{ $draft->employee->full_name }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-right tabular-nums">RM {{ number_format((float) $draft->base_salary_rm, 2) }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-right tabular-nums">RM {{ number_format((float) $draft->allowance_rm + (float) $draft->leave_encashment_rm, 2) }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-right tabular-nums text-[#6e6e64]">-RM {{ number_format((float) $draft->epf_deduction_rm, 2) }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-right tabular-nums text-[#6e6e64]">-RM {{ number_format((float) $draft->socso_deduction_rm, 2) }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-right tabular-nums {{ $lateDed > 0 ? 'font-medium text-[#14140f]' : 'text-[#6e6e64]' }}">
+                                        {{ $lateDed > 0 ? '-RM '.number_format($lateDed, 2) : 'RM 0.00' }}
+                                    </td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-right tabular-nums font-medium">RM {{ number_format((float) $draft->net_salary_rm, 2) }}</td>
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                    @else
+                        <table class="min-w-full divide-y divide-[#d2d2c8] text-[13px]">
+                            <thead class="bg-[#ffffff]">
+                            <tr>
+                                @foreach($action->payload['headers'] ?? [] as $h)
+                                    <th class="px-4 py-3 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">{{ $h }}</th>
                                 @endforeach
                             </tr>
-                        @endforeach
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody class="divide-y divide-[#d2d2c8]">
+                            @foreach($action->payload['rows'] as $row)
+                                <tr>
+                                    @foreach($row as $cell)
+                                        <td class="px-4 py-3 whitespace-nowrap tabular-nums">{{ $cell }}</td>
+                                    @endforeach
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                    @endif
                 </div>
             </section>
         @else

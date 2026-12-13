@@ -333,7 +333,9 @@ class DatabaseSeeder extends Seeder
                 $emp->full_name,
                 'RM '.number_format($base, 2),
                 'RM '.number_format($allow + $encash, 2),
-                'RM '.number_format($epf + $socso + $lateDed, 2),
+                '-RM '.number_format($epf, 2),
+                '-RM '.number_format($socso, 2),
+                $lateDed > 0 ? '-RM '.number_format($lateDed, 2) : 'RM 0.00',
                 'RM '.number_format($net, 2),
             ];
         }
@@ -343,7 +345,7 @@ class DatabaseSeeder extends Seeder
                 'pay_period' => $payPeriod,
                 'employee_count' => 4,
                 'total_net_rm' => round($totalNet, 2),
-                'headers' => ['Code', 'Employee', 'Base (RM)', 'Allow + Encash', 'Deductions (EPF/SOCSO/Late)', 'Net Draft (RM)'],
+                'headers' => ['Code', 'Employee', 'Base (RM)', 'Allow + Encash', 'EPF (11%)', 'SOCSO (RM)', 'Late Ded. (RM)', 'Net Draft (RM)'],
                 'rows' => $payrollRows,
             ],
         ]);

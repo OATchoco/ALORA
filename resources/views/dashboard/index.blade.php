@@ -136,7 +136,41 @@
                 </div>
 
                 <!-- Draft Preview Table -->
-                @if(!empty($action->payload['rows']))
+                @if($action->action_type === 'payroll_draft' && $action->payrollDrafts->isNotEmpty())
+                    <div class="overflow-x-auto rounded-[18px] bg-[#ffffff] border border-[#d2d2c8]">
+                        <table class="min-w-full divide-y divide-[#d2d2c8] text-[13px]">
+                            <thead class="bg-[#ffffff]">
+                            <tr>
+                                <th scope="col" class="px-4 py-3 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] whitespace-nowrap">Code</th>
+                                <th scope="col" class="px-4 py-3 text-left text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] whitespace-nowrap">Employee</th>
+                                <th scope="col" class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] whitespace-nowrap">Base (RM)</th>
+                                <th scope="col" class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] whitespace-nowrap">Allow + Encash</th>
+                                <th scope="col" class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] whitespace-nowrap">EPF (11%)</th>
+                                <th scope="col" class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] whitespace-nowrap">SOCSO (RM)</th>
+                                <th scope="col" class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] whitespace-nowrap">Late Ded. (RM)</th>
+                                <th scope="col" class="px-4 py-3 text-right text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] whitespace-nowrap">Net Draft (RM)</th>
+                            </tr>
+                            </thead>
+                            <tbody class="divide-y divide-[#d2d2c8]">
+                            @foreach($action->payrollDrafts as $draft)
+                                @php $lateDed = (float) $draft->late_deduction_rm; @endphp
+                                <tr class="hover:bg-[#f5f5eb]/60 transition-colors">
+                                    <td class="px-4 py-3 whitespace-nowrap tabular-nums font-medium text-[#14140f]">{{ $draft->employee->employee_code }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-[#14140f]">{{ $draft->employee->full_name }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-right tabular-nums text-[#14140f]">RM {{ number_format((float) $draft->base_salary_rm, 2) }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-right tabular-nums text-[#14140f]">RM {{ number_format((float) $draft->allowance_rm + (float) $draft->leave_encashment_rm, 2) }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-right tabular-nums text-[#6e6e64]">-RM {{ number_format((float) $draft->epf_deduction_rm, 2) }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-right tabular-nums text-[#6e6e64]">-RM {{ number_format((float) $draft->socso_deduction_rm, 2) }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-right tabular-nums {{ $lateDed > 0 ? 'font-medium text-[#14140f]' : 'text-[#6e6e64]' }}">
+                                        {{ $lateDed > 0 ? '-RM '.number_format($lateDed, 2) : 'RM 0.00' }}
+                                    </td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-right tabular-nums font-medium text-[#14140f]">RM {{ number_format((float) $draft->net_salary_rm, 2) }}</td>
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @elseif(!empty($action->payload['rows']))
                     <div class="overflow-x-auto rounded-[18px] bg-[#ffffff] border border-[#d2d2c8]">
                         <table class="min-w-full divide-y divide-[#d2d2c8] text-[13px]">
                             <thead class="bg-[#ffffff]">

@@ -181,6 +181,19 @@
                                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
                                         <span>Review Action #{{ $res['action_request_id'] }} in HITL Queue &rarr;</span>
                                     </a>
+                                @elseif(($res['status'] ?? '') === 'leave_submitted' && !empty($res['leave_request_id']))
+                                    <div class="flex flex-wrap items-center gap-2.5">
+                                        <a href="{{ route('leave-requests.show', $res['leave_request_id']) }}"
+                                           class="inline-flex items-center gap-2 px-5 py-2.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer">
+                                            <span>Track Leave Request #LR-{{ $res['leave_request_id'] }} &rarr;</span>
+                                        </a>
+                                        @if(!empty($res['email_log_id']) && (auth()->user()->isManager() || auth()->user()->isHrAdmin()))
+                                            <a href="{{ route('emails.show', $res['email_log_id']) }}"
+                                               class="inline-flex items-center gap-2 px-4 py-2.5 rounded-[28px] border border-[#14140f] text-[#14140f] hover:bg-[#14140f] hover:text-[#ffffff] text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors">
+                                                Preview Generated Email
+                                            </a>
+                                        @endif
+                                    </div>
                                 @elseif(($res['status'] ?? '') === 'tier1_auto_executed')
                                     <a href="{{ route('shifts.index', ['week' => $res['roster_week'] ?? 'next']) }}"
                                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">

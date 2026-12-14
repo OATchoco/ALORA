@@ -18,7 +18,8 @@ class AloraAgentService
 {
     public function __construct(
         private readonly MamdaniFuzzyService $fuzzy,
-        private readonly DailyAttendanceSimulationService $attendanceSim
+        private readonly DailyAttendanceSimulationService $attendanceSim,
+        private readonly LeaveWorkflowService $leaveWorkflow
     ) {}
 
     /**
@@ -41,6 +42,10 @@ class AloraAgentService
 
         if ($this->isCancelLeaveAndReschedulePrompt($normalized)) {
             return $this->handleCancelLeaveAndRescheduleAction($user, $prompt, $normalized);
+        }
+
+        if ($this->isStaffLeaveApplicationPrompt($normalized)) {
+            return $this->handleStaffLeaveApplication($user, $prompt, $normalized);
         }
 
         if ($this->isLeaveAndReschedulePrompt($normalized)) {
@@ -1176,6 +1181,128 @@ class AloraAgentService
         $hasLeave = $this->matchesAny($normalized, ['leave', 'cuti', 'mc', 'annual', 'medical']);
 
         return $hasCancel && $hasLeave;
+    }
+
+    private function isStaffLeaveApplicationPrompt(string $normalized): bool
+    {
+        $hasLeave = $this->matchesAny($normalized, [
+            'annual leave', 'medical leave', 'sick leave', 'leave', 'cuti',
+        ]) || preg_match('/\bmc\b/', $normalized) === 1;
+
+        if (! $hasLeave) {
+            return false;
+        }
+
+        // If the prompt explicitly asks to redo/reschedule shifts (Manager/HR scheduling command), let leave_and_reschedule handle it
+        if ($this->matchesAny($normalized, ['redo', 'reschedule', 'rescheduled', 'scheduling', 'roster'])) {
+            return false;
+        }
+
+        return $this->matchesAny($normalized, [
+            'apply', 'applying', 'request', 'submit', 'mohon', 'memohon',
+            'i want to take', 'i need to take', 'can i take', 'want to apply', 'nak cuti', 'minta cuti',
+        ]);
+    }
+
+    /**
+     * Closed-Loop Employee Leave Application Workflow:
+     * Staff applies via Chat -> 3-Factor AI Attendance/Coverage Brief + Dynamic Fuzzy Risk
+     * -> Formal Email to HR (afiqazman48@gmail.com) -> Pop-up Notification in HR Dashboard -> HR Approves/Rejects.
+     */
+    private function handleStaffLeaveApplication(User $user, string $prompt, string $normalized): array
+    {
+        $scopeChecked = 'self_service (Own Leave Application)';
+        $employee = $user->employee()->with('department')->first();
+
+        if (! $employee) {
+            return [
+                'status' => 'allowed',
+                'intent' => 'staff_leave_application',
+                'rbac_scope_checked' => $scopeChecked,
+                'rbac_allowed' => true,
+                'fuzzy' => null,
+                'message' => 'Your user account is not linked to an employee profile in MySQL yet. Please ask HR Admin to link your employee record.',
+                'table' => null,
+                'citations' => [],
+                'action_request_id' => null,
+            ];
+        }
+
+        $leaveDate = $this->resolveTargetDateFromPrompt($normalized);
+        if (! $leaveDate) {
+            return [
+                'status' => 'allowed',
+                'intent' => 'staff_leave_application',
+                'rbac_scope_checked' => $scopeChecked,
+                'rbac_allowed' => true,
+                'fuzzy' => $this->fuzzy->evaluate(0.50, 20, 20, 90),
+                'message' => 'Please include the exact date for your leave application, for example: "I want to apply annual leave on 18 December due to family matters".',
+                'table' => null,
+                'citations' => ['POL-AL-01 (Annual & Medical Leave Policy)'],
+                'action_request_id' => null,
+            ];
+        }
+
+        $leaveType = $this->detectLeaveType($normalized);
+        $reason = $this->extractLeaveReason($prompt);
+
+        $result = $this->leaveWorkflow->submitLeaveApplication(
+            $user,
+            $employee,
+            $leaveDate,
+            $leaveType,
+            $reason,
+            $prompt
+        );
+
+        $lr = $result['leave_request'];
+        $email = $result['email_log'];
+        $a = $result['assessment'];
+        $fuzzy = $result['fuzzy'];
+
+        $emailStatusLabel = $email->delivery_status === 'sent'
+            ? "Sent live via Gmail SMTP → {$email->recipient_email}"
+            : "Logged in Email Outbox → {$email->recipient_email} (add MAIL_PASSWORD in .env for live Gmail)";
+
+        return [
+            'status' => 'leave_submitted',
+            'intent' => 'staff_leave_application',
+            'rbac_scope_checked' => $scopeChecked,
+            'rbac_allowed' => true,
+            'fuzzy' => $fuzzy,
+            'message' => "Leave Application #LR-{$lr->id} Submitted & Dispatched to HR!\n"
+                ."ALORA has pre-screened your request against your leave balance, attendance anomaly history, and {$employee->department->name} shift coverage, generated a formal HR email to {$email->recipient_email}, and popped a live notification in the HR Admin dashboard for review.",
+            'table' => [
+                'headers' => ['Workflow Check', 'Live MySQL Result'],
+                'rows' => [
+                    ['Applicant & Dept', "{$employee->full_name} ({$employee->employee_code} · {$employee->department->name})"],
+                    ['Leave Type & Date', "{$a['leave_label']} · {$leaveDate->format('D, d M Y')}"],
+                    ['Reason', $reason],
+                    ['Balance Check', "{$a['balance_before']} day(s) remaining (".($a['sufficient_balance'] ? 'Sufficient' : 'Insufficient').')'],
+                    ['Attendance Anomaly Check', $a['anomaly_summary']],
+                    ['Shift Coverage Check', $a['coverage_summary']],
+                    ['AI Recommendation', $a['ai_recommendation']],
+                    ['Formal Email Dispatch', $emailStatusLabel],
+                    ['HR Dashboard Notification', 'Popped live unread alert for HR Admin & Manager'],
+                ],
+            ],
+            'citations' => ['POL-AL-01 (Annual & Medical Leave Policy)', 'POL-ATT-02 (Attendance & Lateness Protocol)'],
+            'action_request_id' => null,
+            'leave_request_id' => $lr->id,
+            'email_log_id' => $email->id,
+        ];
+    }
+
+    private function extractLeaveReason(string $prompt): string
+    {
+        if (preg_match('/(?:due to|because of|because|for|reason[:\s]*|sebab|kerana)\s+(.+)$/i', trim($prompt), $m)) {
+            $cleaned = trim($m[1], " \t\n\r\0\x0B.,!?");
+            if ($cleaned !== '' && ! preg_match('/^(annual|medical|sick)\s+leave$/i', $cleaned)) {
+                return ucfirst($cleaned);
+            }
+        }
+
+        return 'Personal / Family matters (submitted via ALORA Chatbot)';
     }
 
     private function isLeaveAndReschedulePrompt(string $normalized): bool

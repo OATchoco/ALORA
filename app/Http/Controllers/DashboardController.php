@@ -6,11 +6,13 @@ use App\Models\ActionRequest;
 use App\Models\AttendanceLog;
 use App\Models\AuditLog;
 use App\Models\Employee;
+use App\Models\LeaveRequest;
 use App\Models\PayrollDraft;
 use App\Models\PolicyDocument;
 use App\Models\Shift;
 use App\Models\User;
 use App\Services\DailyAttendanceSimulationService;
+use App\Services\LeaveWorkflowService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -88,9 +90,15 @@ class DashboardController extends Controller
             ],
         ];
 
+        $pendingLeaveRequests = LeaveRequest::with(['employee.department', 'emailLogs'])
+            ->where('status', 'pending_review')
+            ->latest()
+            ->get();
+
         return view('dashboard.index', [
             'kpis' => $kpis,
             'pendingActions' => $pendingQuery->get(),
+            'pendingLeaveRequests' => $pendingLeaveRequests,
             'recentActions' => $recentQuery->take(8)->get(),
             'evaluationMetrics' => $evaluationMetrics,
             'personal' => $this->buildPersonalOverview($user),
@@ -109,8 +117,15 @@ class DashboardController extends Controller
             ->orderBy('code')
             ->get();
 
+        $myLeaveRequests = LeaveRequest::with(['reviewedBy'])
+            ->where('requested_by_user_id', $user->id)
+            ->latest()
+            ->take(5)
+            ->get();
+
         return view('dashboard.staff', array_merge($personal, [
             'publicPolicies' => $publicPolicies,
+            'myLeaveRequests' => $myLeaveRequests,
         ]));
     }
 
@@ -243,7 +258,7 @@ class DashboardController extends Controller
         ]);
     }
 
-    public function approve(Request $request, ActionRequest $actionRequest): RedirectResponse
+    public function approve(Request $request, ActionRequest $actionRequest, LeaveWorkflowService $leaveWorkflow): RedirectResponse
     {
         $user = $request->user();
 
@@ -305,7 +320,15 @@ class DashboardController extends Controller
             ]);
         });
 
-        return back()->with('status', "Action #{$actionRequest->id} approved & committed successfully.");
+        $mailNote = '';
+        if ($actionRequest->action_type === 'attendance_anomaly_report') {
+            $emailLog = $leaveWorkflow->dispatchCoachingApprovedEmail($actionRequest->fresh(), $user);
+            $mailNote = $emailLog->delivery_status === 'sent'
+                ? " Coaching advisory email sent to {$emailLog->recipient_email}."
+                : " Coaching advisory email logged in Email Outbox ({$emailLog->recipient_email}).";
+        }
+
+        return back()->with('status', "Action #{$actionRequest->id} approved & committed successfully.{$mailNote}");
     }
 
     public function reject(Request $request, ActionRequest $actionRequest): RedirectResponse

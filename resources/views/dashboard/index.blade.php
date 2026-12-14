@@ -90,6 +90,125 @@
 
     <hr class="border-[#d2d2c8]">
 
+    @if(!empty($pendingLeaveRequests) && $pendingLeaveRequests->isNotEmpty())
+        <!-- Pending Staff Leave Applications (AI Attendance & Coverage Pre-Screened) -->
+        <section aria-label="Pending Staff Leave Applications" class="space-y-5">
+            <div class="flex flex-wrap items-end justify-between gap-4">
+                <div class="space-y-1">
+                    <div class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Chatbot Leave Workflow · AI Pre-Screened</div>
+                    <h2 class="text-[28px] font-medium tracking-[-0.03em] leading-[1.14] text-[#14140f]">
+                        Pending Leave Applications ({{ $pendingLeaveRequests->count() }})
+                    </h2>
+                    <p class="text-[14px] text-[#6e6e64]">
+                        Cross-checked automatically against employee leave balance, attendance anomaly logs, and department shift coverage.
+                    </p>
+                </div>
+                <a href="{{ route('leave-requests.index') }}" class="text-[13px] font-medium text-[#14140f] border-b border-[#14140f] pb-0.5">
+                    View all leave requests &rarr;
+                </a>
+            </div>
+
+            @foreach($pendingLeaveRequests as $lr)
+                @php
+                    $a = $lr->ai_assessment ?? [];
+                    $anomalyLvl = $a['anomaly_level'] ?? 'CLEAN';
+                    $firstEmail = $lr->emailLogs->first();
+                @endphp
+                <article class="rounded-[28px] bg-[#f5f5eb] border border-[#14140f] p-7 sm:p-8 space-y-5">
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div class="space-y-2">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="px-3 py-1 rounded-full bg-[#14140f] text-[#beff50] text-[10px] font-medium uppercase tracking-[0.1em]">
+                                    #LR-{{ $lr->id }} · {{ ucfirst($lr->leave_type) }} Leave
+                                </span>
+                                <span class="px-3 py-1 rounded-full text-[10px] font-medium uppercase tracking-[0.1em] {{ $anomalyLvl === 'HIGH' ? 'bg-[#14140f] text-[#beff50]' : 'bg-[#beff50] text-[#14140f]' }}">
+                                    Attendance: {{ $anomalyLvl }} ({{ $a['late_count'] ?? 0 }} late)
+                                </span>
+                                <span class="px-3 py-1 rounded-full bg-[#ffffff] border border-[#d2d2c8] text-[10px] font-medium uppercase tracking-[0.1em] tabular-nums text-[#14140f]">
+                                    Risk {{ number_format((float) $lr->risk_score, 1) }}/100
+                                </span>
+                            </div>
+                            <h3 class="text-[22px] font-medium tracking-[-0.02em] text-[#14140f]">
+                                {{ $lr->employee->full_name }} ({{ $lr->employee->employee_code }}) — {{ $lr->leave_date->format('D, d M Y') }}
+                            </h3>
+                            <p class="text-[14px] text-[#6e6e64]">
+                                <strong class="font-medium text-[#14140f]">Reason:</strong> {{ $lr->reason }} · {{ $lr->employee->department->name }} ({{ $lr->employee->position }})
+                            </p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            @if($firstEmail)
+                                <a href="{{ route('emails.show', $firstEmail) }}"
+                                   class="px-4 py-1.5 rounded-full bg-[#ffffff] hover:bg-[#beff50] border border-[#d2d2c8] hover:border-[#14140f] text-[12px] font-medium text-[#14140f] whitespace-nowrap transition-colors">
+                                    Preview HR Email
+                                </a>
+                            @endif
+                            <a href="{{ route('leave-requests.show', $lr) }}"
+                               class="px-4 py-1.5 rounded-full bg-[#ffffff] hover:bg-[#beff50] border border-[#d2d2c8] hover:border-[#14140f] text-[12px] font-medium text-[#14140f] whitespace-nowrap transition-colors">
+                                Full AI Brief &rarr;
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- 3-Factor AI Decision Brief -->
+                    <div class="grid md:grid-cols-3 gap-3 text-[13px]">
+                        <div class="rounded-[18px] bg-[#ffffff] p-4 border border-[#d2d2c8]">
+                            <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">1. Leave Balance</div>
+                            <div class="font-medium text-[#14140f] mt-1 tabular-nums">{{ $a['balance_before'] ?? 0 }} day(s) remaining</div>
+                            <div class="text-[12px] text-[#6e6e64] mt-0.5">{{ ($a['sufficient_balance'] ?? true) ? 'Sufficient balance available' : 'Insufficient balance' }}</div>
+                        </div>
+                        <div class="rounded-[18px] {{ $anomalyLvl === 'HIGH' ? 'bg-[#14140f] text-[#f5f5eb]' : 'bg-[#ffffff] border border-[#d2d2c8] text-[#14140f]' }} p-4">
+                            <div class="text-[10px] font-medium uppercase tracking-[0.1em] {{ $anomalyLvl === 'HIGH' ? 'text-[#beff50]' : 'text-[#6e6e64]' }}">2. Attendance Anomaly Check</div>
+                            <div class="font-medium mt-1">{{ $a['late_count'] ?? 0 }} late ({{ $a['total_late_minutes'] ?? 0 }}m)</div>
+                            <div class="text-[12px] {{ $anomalyLvl === 'HIGH' ? 'text-[#d2d2c8]' : 'text-[#6e6e64]' }} mt-0.5">{{ $a['anomaly_summary'] ?? 'Checked' }}</div>
+                        </div>
+                        <div class="rounded-[18px] bg-[#ffffff] p-4 border border-[#d2d2c8]">
+                            <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">3. Shift Coverage</div>
+                            <div class="font-medium text-[#14140f] mt-1 tabular-nums">{{ $a['available_after'] ?? 0 }}/{{ $a['dept_total_staff'] ?? 0 }} staff remaining ({{ $a['coverage_pct'] ?? 100 }}%)</div>
+                            <div class="text-[12px] text-[#6e6e64] mt-0.5">{{ $a['ai_recommendation'] ?? '' }}</div>
+                        </div>
+                    </div>
+
+                    @if(auth()->user()->isHrAdmin())
+                        <div class="grid md:grid-cols-2 gap-4 pt-4 border-t border-[#d2d2c8]">
+                            <form method="POST" action="{{ route('leave-requests.approve', $lr) }}" class="space-y-2">
+                                @csrf
+                                <label for="lr-approve-{{ $lr->id }}" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Approval Note (Optional)</label>
+                                <div class="flex gap-2.5">
+                                    <input id="lr-approve-{{ $lr->id }}" type="text" name="review_comment" placeholder="Verified attendance & shift cover..."
+                                           class="flex-1 min-w-0 rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3.5 py-2.5 text-[14px] placeholder:text-[#919183] focus:border-[#14140f] focus:outline-none">
+                                    <button type="submit"
+                                            class="px-5 py-2.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[13px] font-medium whitespace-nowrap shrink-0 cursor-pointer">
+                                        Approve &amp; Rebalance
+                                    </button>
+                                </div>
+                            </form>
+
+                            <form method="POST" action="{{ route('leave-requests.reject', $lr) }}" class="space-y-2">
+                                @csrf
+                                <label for="lr-reject-{{ $lr->id }}" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Decline Reason (Required)</label>
+                                <div class="flex gap-2.5">
+                                    <input id="lr-reject-{{ $lr->id }}" type="text" name="review_comment" required placeholder="e.g. Repeated lateness coaching required first..."
+                                           class="flex-1 min-w-0 rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3.5 py-2.5 text-[14px] placeholder:text-[#919183] focus:border-[#14140f] focus:outline-none">
+                                    <button type="submit"
+                                            class="px-5 py-2.5 rounded-[28px] border border-[#14140f] text-[#14140f] hover:bg-[#14140f] hover:text-[#ffffff] text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer">
+                                        Decline
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    @else
+                        <div class="rounded-[18px] bg-[#ffffff] border border-[#d2d2c8] px-5 py-3 text-[13px] text-[#6e6e64]">
+                            <strong class="font-medium text-[#14140f]">Awaiting HR Admin Decision:</strong> Final leave approval / rejection is handled by HR Admin (Puan Nurul Huda).
+                        </div>
+                    @endif
+                </article>
+            @endforeach
+        </section>
+
+        <hr class="border-[#d2d2c8]">
+    @endif
+
     <!-- HITL Approval Queue -->
     <section aria-label="HITL Approval Queue" class="space-y-6">
         <div class="flex flex-wrap items-end justify-between gap-4">

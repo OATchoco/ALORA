@@ -6,8 +6,11 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartmentController;
+use App\Http\Controllers\EmailLogController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\FuzzySimulatorController;
+use App\Http\Controllers\LeaveRequestController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PolicyDocumentController;
 use App\Http\Controllers\ShiftController;
 use Illuminate\Support\Facades\Route;
@@ -62,6 +65,27 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/audit-logs', [AuditLogController::class, 'index'])
         ->middleware('role:manager,hr_admin')
         ->name('audit.index');
+
+    // In-App Notification Bell & Pop-Up Toast Actions (All authenticated roles)
+    Route::get('/notifications/{notification}/open', [NotificationController::class, 'open'])->name('notifications.open');
+    Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllRead'])->name('notifications.mark-all-read');
+
+    // Closed-Loop Leave Applications (Staff views own; Manager views all; HR Admin Approves/Rejects)
+    Route::get('/leave-requests', [LeaveRequestController::class, 'index'])->name('leave-requests.index');
+    Route::get('/leave-requests/{leaveRequest}', [LeaveRequestController::class, 'show'])->name('leave-requests.show');
+    Route::middleware('role:hr_admin')->group(function (): void {
+        Route::post('/leave-requests/{leaveRequest}/approve', [LeaveRequestController::class, 'approve'])->name('leave-requests.approve');
+        Route::post('/leave-requests/{leaveRequest}/reject', [LeaveRequestController::class, 'reject'])->name('leave-requests.reject');
+    });
+
+    // Formal Workflow Email Outbox (Manager & HR Admin inspect; HR Admin can resend via Gmail SMTP)
+    Route::middleware('role:manager,hr_admin')->group(function (): void {
+        Route::get('/emails', [EmailLogController::class, 'index'])->name('emails.index');
+        Route::get('/emails/{emailLog}', [EmailLogController::class, 'show'])->name('emails.show');
+    });
+    Route::post('/emails/{emailLog}/resend', [EmailLogController::class, 'resend'])
+        ->middleware('role:hr_admin')
+        ->name('emails.resend');
 
     // =========================================================================
     // HR Records CRUD Modules (RBAC-Protected RESTful Controllers)

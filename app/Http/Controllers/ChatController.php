@@ -16,6 +16,12 @@ class ChatController extends Controller
 
         $quickPrompts = [
             [
+                'label' => 'Apply Leave via Chatbot (Email + HR Pop-up)',
+                'prompt' => 'I want to apply annual leave on 18 December due to family matters',
+                'badge' => 'All Roles · Email + HR',
+                'color' => 'emerald',
+            ],
+            [
                 'label' => 'Annual Leave Policy (Public RAG)',
                 'prompt' => 'What is the annual leave policy?',
                 'badge' => 'All Roles',

@@ -56,6 +56,37 @@ class StaffRequestPromptParser
     }
 
     /**
+     * The same result as parse(), from the fields Gemini read in the sentence. Missing fields fall back to the rules.
+     *
+     * @param  array<string, mixed>  $fields
+     * @return array{data: array<string, mixed>, missing: string|null}
+     */
+    public function fromFields(User $user, string $prompt, array $fields): array
+    {
+        $text = mb_strtolower(trim($prompt));
+        $result = match ($fields['intent']) {
+            'overtime_claim' => $this->overtime($prompt, $text, $fields),
+            'shift_swap' => $this->swap($user, $prompt, $text, $fields),
+            default => $this->leave($prompt, $text, $fields),
+        };
+
+        if ($fields['reason'] !== '') {
+            $result['data']['reason'] = mb_substr(ucfirst($fields['reason']), 0, 255);
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  array<string, mixed>  $fields
+     * @return list<Carbon>
+     */
+    private function datesFrom(string $text, array $fields): array
+    {
+        return array_values(array_filter([$fields['start_date'] ?? null, $fields['end_date'] ?? null])) ?: $this->dates($text);
+    }
+
+    /**
      * Every date in the sentence, in the order written. A date without a year means the closest sensible year.
      *
      * @return list<Carbon>
@@ -124,12 +155,14 @@ class StaffRequestPromptParser
     }
 
     /**
+     * @param  array<string, mixed>  $fields
      * @return array{data: array<string, mixed>, missing: string|null}
      */
-    private function leave(string $prompt, string $text): array
+    private function leave(string $prompt, string $text, array $fields = []): array
     {
-        $dates = $this->dates($text);
+        $dates = $this->datesFrom($text, $fields);
         $category = match (true) {
+            in_array($fields['leave_category'] ?? '', ['annual', 'sick', 'unpaid'], true) => $fields['leave_category'],
             preg_match('/\b(unpaid|tanpa gaji)\b/', $text) === 1 => 'unpaid',
             preg_match('/\b(sick|medical|mc|sakit)\b/', $text) === 1 => 'sick',
             default => 'annual',
@@ -145,13 +178,15 @@ class StaffRequestPromptParser
     }
 
     /**
+     * @param  array<string, mixed>  $fields
      * @return array{data: array<string, mixed>, missing: string|null}
      */
-    private function overtime(string $prompt, string $text): array
+    private function overtime(string $prompt, string $text, array $fields = []): array
     {
         // Overtime is always claimed afterwards, so "28 December" written in January means last month.
-        $dates = array_map(fn (Carbon $date) => $date->gt(today()->addMonths(6)) ? $date->subYear() : $date, $this->dates($text));
+        $dates = array_map(fn (Carbon $date) => $date->gt(today()->addMonths(6)) ? $date->subYear() : $date, $this->datesFrom($text, $fields));
         preg_match('/\b(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h|jam)\b/', $text, $hours);
+        $hours[1] = ($fields['overtime_hours'] ?? 0) ?: ($hours[1] ?? null);
         $isComplete = $dates !== [] && isset($hours[1]) && (float) $hours[1] >= 0.5 && (float) $hours[1] <= 12;
 
         return $this->result([
@@ -163,13 +198,14 @@ class StaffRequestPromptParser
     }
 
     /**
+     * @param  array<string, mixed>  $fields
      * @return array{data: array<string, mixed>, missing: string|null}
      */
-    private function swap(User $user, string $prompt, string $text): array
+    private function swap(User $user, string $prompt, string $text, array $fields = []): array
     {
         $employee = $user->employee;
-        $colleague = $employee ? $this->findEmployee($text, $employee->id) : null;
-        $dates = $this->dates($text);
+        $colleague = $employee ? $this->findEmployee(trim($text.' '.($fields['person'] ?? '')), $employee->id) : null;
+        $dates = $this->datesFrom($text, $fields);
         $missing = null;
         $own = $other = null;
 

@@ -83,7 +83,7 @@ class WorkflowMailService
 
         if (! $smtpConfigured) {
             $emailLog->update([
-                'error_message' => 'Saved to Email Outbox. Add your Gmail App Password to MAIL_PASSWORD in .env to deliver live to '.$recipientEmail.'.',
+                'error_message' => 'Saved to Email Outbox only. MAIL_USERNAME and MAIL_PASSWORD (Gmail App Password) are not set.',
             ]);
 
             return $emailLog;
@@ -119,7 +119,7 @@ class WorkflowMailService
         if (! $smtpConfigured) {
             $emailLog->update([
                 'delivery_status' => 'logged_only',
-                'error_message' => 'Set MAIL_MAILER=smtp, MAIL_USERNAME, and your 16-char Gmail App Password in MAIL_PASSWORD inside .env to send live emails.',
+                'error_message' => 'Not sent. Set MAIL_MAILER=smtp, MAIL_USERNAME and MAIL_PASSWORD (Gmail App Password) first.',
             ]);
 
             return $emailLog->fresh();

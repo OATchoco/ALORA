@@ -3,11 +3,23 @@
 namespace App\Http\Controllers;
 
 use App\Models\AppNotification;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class NotificationController extends Controller
 {
+    public function poll(Request $request): JsonResponse
+    {
+        $summary = AppNotification::summaryFor($request->user());
+
+        return response()->json([
+            'version' => $summary['notificationVersion'],
+            'bell' => view('partials.notification-bell', $summary)->render(),
+            'banner' => view('partials.notification-banner', $summary)->render(),
+        ]);
+    }
+
     public function open(Request $request, AppNotification $notification): RedirectResponse
     {
         abort_unless($notification->user_id === $request->user()->id, 403);

@@ -16,5 +16,8 @@ env:
   CACHE_STORE: "array"
   QUEUE_CONNECTION: "sync"
   LOG_CHANNEL: "stderr"
+  MAIL_MAILER: "smtp"
+  MAIL_HOST: "smtp.gmail.com"
+  MAIL_PORT: "587"
   AUTO_MIGRATE_ON_EMPTY: "true"
 app_id: da_K1EIZtMUqDMw

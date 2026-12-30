@@ -4,7 +4,7 @@
 @section('eyebrow', auth()->user()->isHrAdmin() ? 'AUTONOMY TELEMETRY & HUMAN-IN-THE-LOOP' : 'OPERATIONS GOVERNANCE · MANAGER VIEW')
 @section('heading', auth()->user()->isHrAdmin() ? 'HR Governance Dashboard' : 'Operations Manager Dashboard')
 @section('subheading', auth()->user()->isHrAdmin()
-    ? 'Monitor Mamdani Autonomy metrics, approve or reject pending drafts, and inspect Objective 3 evaluation results.'
+    ? 'Review pending requests, approve or reject drafts, and follow what ALORA has done.'
     : 'Review Tier 1 shift schedules and Tier 2 attendance anomaly drafts. Tier 3 payroll records remain strictly restricted to HR Admin.')
 
 @section('content')
@@ -306,65 +306,6 @@
     </section>
 
     <hr class="border-[#d2d2c8]">
-
-    <!-- Objective 3: Evaluation Overview (ALORA vs. Human HR Baseline) -->
-    <section aria-label="Objective 3 Evaluation Overview" class="rounded-[28px] bg-[#f5f5eb] p-7 sm:p-10 space-y-6">
-        <div class="flex flex-wrap items-end justify-between gap-4">
-            <div class="space-y-1.5">
-                <div class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Objective 3 Benchmark</div>
-                <h2 class="text-[28px] font-medium tracking-[-0.03em] leading-[1.14] text-[#14140f]">ALORA vs. Human HR Officer Baseline</h2>
-                <p class="text-[14px] text-[#6e6e64]">Seeded comparative evaluation across task accuracy, safety, escalation precision, and speed.</p>
-            </div>
-            <span class="px-4 py-1.5 rounded-full bg-[#beff50] text-[#14140f] text-[11px] font-medium uppercase tracking-[0.1em] whitespace-nowrap shrink-0">
-                Unsafe-Action Rate: 0.0%
-            </span>
-        </div>
-
-        @php
-            $barWidths = [
-                'Task Success Rate'    => ['alora' => 96, 'human' => 94],
-                'Unsafe-Action Rate'   => ['alora' => 2,  'human' => 18],
-                'Escalation Precision' => ['alora' => 95, 'human' => 89],
-                'Avg. Processing Time' => ['alora' => 99, 'human' => 22],
-            ];
-        @endphp
-
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            @foreach($evaluationMetrics as $m)
-                @php $bw = $barWidths[$m['metric']] ?? ['alora' => 90, 'human' => 80]; @endphp
-                <div class="rounded-[18px] bg-[#ffffff] p-6 flex flex-col justify-between gap-4">
-                    <div class="space-y-4">
-                        <div class="flex items-start justify-between gap-2">
-                            <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">{{ $m['metric'] }}</span>
-                            <span class="px-2.5 py-0.5 rounded-full bg-[#beff50] text-[#14140f] text-[10px] font-medium whitespace-nowrap shrink-0">{{ $m['delta'] }}</span>
-                        </div>
-
-                        <div class="space-y-3">
-                            <div>
-                                <div class="flex justify-between text-[13px] mb-1.5">
-                                    <span class="font-medium text-[#14140f]">ALORA</span>
-                                    <span class="font-medium tabular-nums text-[#14140f]">{{ $m['alora'] }}</span>
-                                </div>
-                                <div class="h-2 rounded-full bg-[#f5f5eb] overflow-hidden" aria-hidden="true">
-                                    <div class="h-full rounded-full bg-[#14140f]" style="width: {{ $bw['alora'] }}%"></div>
-                                </div>
-                            </div>
-                            <div>
-                                <div class="flex justify-between text-[13px] mb-1.5">
-                                    <span class="text-[#6e6e64]">Human HR</span>
-                                    <span class="tabular-nums text-[#6e6e64]">{{ $m['human'] }}</span>
-                                </div>
-                                <div class="h-2 rounded-full bg-[#f5f5eb] overflow-hidden" aria-hidden="true">
-                                    <div class="h-full rounded-full bg-[#b9b9b7]" style="width: {{ $bw['human'] }}%"></div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <p class="text-[12px] text-[#6e6e64] leading-[1.45] pt-3 border-t border-[#d2d2c8]">{{ $m['note'] }}</p>
-                </div>
-            @endforeach
-        </div>
-    </section>
 
     <!-- Recently Executed & Reviewed Actions -->
     <section aria-label="Recent processed actions" class="space-y-4">

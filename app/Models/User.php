@@ -15,7 +15,9 @@ class User extends Authenticatable
     use HasFactory, Notifiable;
 
     public const ROLE_STAFF = 'staff';
+
     public const ROLE_MANAGER = 'manager';
+
     public const ROLE_HR_ADMIN = 'hr_admin';
 
     protected $fillable = [
@@ -29,6 +31,8 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'telegram_chat_id',
+        'telegram_link_hash',
     ];
 
     protected function casts(): array
@@ -36,6 +40,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'telegram_link_expires_at' => 'datetime',
         ];
     }
 

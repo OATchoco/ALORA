@@ -13,6 +13,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PolicyDocumentController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\StaffRequestController;
+use App\Http\Controllers\TelegramController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -20,6 +21,9 @@ Route::get('/', function () {
         ? redirect()->route('chat.index')
         : redirect()->route('login');
 });
+
+// Called by Telegram: no session or CSRF token, checked by the secret header instead
+Route::post('/telegram/webhook', [TelegramController::class, 'webhook'])->withoutMiddleware('web')->name('telegram.webhook');
 
 // Guest Authentication Routes
 Route::middleware('guest')->group(function (): void {
@@ -69,6 +73,14 @@ Route::middleware('auth')->group(function (): void {
     // In-App Notification Bell & Pop-Up Toast Actions (All authenticated roles)
     Route::get('/notifications/{notification}/open', [NotificationController::class, 'open'])->name('notifications.open');
     Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllRead'])->name('notifications.mark-all-read');
+
+    Route::get('/notifications/poll', [NotificationController::class, 'poll'])->name('notifications.poll');
+
+    // Telegram Alerts (each user connects their own chat)
+    Route::get('/telegram', [TelegramController::class, 'index'])->name('telegram.index');
+    Route::post('/telegram/connect', [TelegramController::class, 'connect'])->name('telegram.connect');
+    Route::post('/telegram/test', [TelegramController::class, 'test'])->name('telegram.test');
+    Route::delete('/telegram', [TelegramController::class, 'disconnect'])->name('telegram.disconnect');
 
     // Staff Requests: leave, shift swap and overtime. Who may view or decide is checked per request.
     Route::get('/requests', [StaffRequestController::class, 'index'])->name('requests.index');

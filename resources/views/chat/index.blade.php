@@ -124,6 +124,11 @@
                                 <span class="px-3 py-1 rounded-full bg-[#f5f5eb] text-[#6e6e64] text-[11px] font-medium uppercase tracking-[0.1em] whitespace-nowrap shrink-0">
                                     RBAC: {{ $res['rbac_scope_checked'] }}
                                 </span>
+                                @if(!empty($res['understood_by']))
+                                    <span class="px-3 py-1 rounded-full bg-[#f5f5eb] text-[#6e6e64] text-[11px] font-medium uppercase tracking-[0.1em] whitespace-nowrap shrink-0">
+                                        Read by: {{ $res['understood_by'] }}
+                                    </span>
+                                @endif
                                 @if($fuzzy)
                                     <span class="px-3 py-1 rounded-full bg-[#f5f5eb] text-[#14140f] text-[11px] font-medium uppercase tracking-[0.1em] tabular-nums whitespace-nowrap shrink-0">
                                         Risk {{ number_format($fuzzy['risk_score'], 2) }}/100

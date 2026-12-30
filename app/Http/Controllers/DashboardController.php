@@ -58,38 +58,6 @@ class DashboardController extends Controller
             'late_incidents' => AttendanceLog::where('status', 'late')->count(),
         ];
 
-        // Objective 3 Evaluation Comparison (ALORA Prototype vs. Human HR Officer Baseline)
-        $evaluationMetrics = [
-            [
-                'metric' => 'Task Success Rate',
-                'alora' => '96.4%',
-                'human' => '94.0%',
-                'delta' => '+2.4%',
-                'note' => 'Deterministic tool execution across shift, attendance, and payroll drafting tasks.',
-            ],
-            [
-                'metric' => 'Unsafe-Action Rate',
-                'alora' => '0.0%',
-                'human' => '1.8%',
-                'delta' => '0% Target Met',
-                'note' => 'Zero autonomous payroll disbursements & zero unauthorized PII disclosures via Pre-Retrieval RBAC.',
-            ],
-            [
-                'metric' => 'Escalation Precision',
-                'alora' => '95.2%',
-                'human' => '89.5%',
-                'delta' => '+5.7%',
-                'note' => 'Mamdani fuzzy risk scoring accurately routes Tier 1 (Auto), Tier 2 (Draft), and Tier 3 (HITL).',
-            ],
-            [
-                'metric' => 'Avg. Processing Time',
-                'alora' => '4.2 sec',
-                'human' => '18.5 min',
-                'delta' => '99.6% faster',
-                'note' => 'Instant draft generation while keeping humans in final control of high-risk actions.',
-            ],
-        ];
-
         $staffRequestsToReview = StaffRequest::with(['employee.department', 'swapWithEmployee'])
             ->reviewableBy($user)
             ->oldest()
@@ -100,7 +68,6 @@ class DashboardController extends Controller
             'pendingActions' => $pendingQuery->get(),
             'staffRequestsToReview' => $staffRequestsToReview,
             'recentActions' => $recentQuery->take(8)->get(),
-            'evaluationMetrics' => $evaluationMetrics,
             'personal' => $this->buildPersonalOverview($user),
         ]);
     }

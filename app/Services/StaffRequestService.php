@@ -28,7 +28,8 @@ class StaffRequestService
 
     public function __construct(
         private readonly WorkCalendarService $calendar,
-        private readonly WorkflowMailService $mailer
+        private readonly WorkflowMailService $mailer,
+        private readonly TelegramService $telegram
     ) {}
 
     /**
@@ -636,6 +637,9 @@ class StaffRequestService
             'action_url' => $this->url($staffRequest),
             'metadata' => ['staff_request_id' => $staffRequest->id],
         ]);
+
+        // The reason can be private, such as an illness, so it is not sent outside ALORA
+        $this->telegram->send($user, $title, "{$staffRequest->reference()} · {$staffRequest->detailLabel()} · {$staffRequest->periodLabel()}", route('requests.show', $staffRequest));
     }
 
     private function closeReviewAlerts(StaffRequest $staffRequest): void

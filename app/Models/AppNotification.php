@@ -27,6 +27,33 @@ class AppNotification extends Model
         ];
     }
 
+    /**
+     * What the bell and the alert banner show. The version changes whenever either of them would.
+     *
+     * @return array<string, mixed>
+     */
+    public static function summaryFor(?User $user): array
+    {
+        $notifications = collect();
+        $unread = 0;
+
+        if ($user) {
+            try {
+                $notifications = self::where('user_id', $user->id)->latest()->latest('id')->take(8)->get();
+                $unread = self::where('user_id', $user->id)->where('is_read', false)->count();
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return [
+            'navNotifications' => $notifications,
+            'unreadNotificationsCount' => $unread,
+            'latestUnreadNotification' => $notifications->firstWhere('is_read', false),
+            'notificationVersion' => ($user?->id ?? 0).'-'.($notifications->max('id') ?? 0).'-'.$unread,
+        ];
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

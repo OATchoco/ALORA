@@ -23,7 +23,8 @@ class AloraAgentService
         private readonly MamdaniFuzzyService $fuzzy,
         private readonly DailyAttendanceSimulationService $attendanceSim,
         private readonly StaffRequestService $staffRequests,
-        private readonly StaffRequestPromptParser $requestParser
+        private readonly StaffRequestPromptParser $requestParser,
+        private readonly GeminiService $gemini
     ) {}
 
     /**
@@ -33,9 +34,52 @@ class AloraAgentService
      */
     public function handlePrompt(User $user, string $prompt): array
     {
+        // Gemini reads free wording. The rules below take over when it is not set up or does not answer.
+        $fields = $this->gemini->understand($prompt);
+
+        return [
+            ...($fields ? $this->routeFields($user, $prompt, $fields) : $this->routeByRules($user, $prompt)),
+            'understood_by' => $fields ? 'Gemini' : 'Built-in rules',
+        ];
+    }
+
+    /**
+     * Gemini only names the intent. Each handler still checks the role and calculates the risk itself.
+     *
+     * @param  array<string, mixed>  $fields
+     * @return array<string, mixed>
+     */
+    private function routeFields(User $user, string $prompt, array $fields): array
+    {
+        // The handlers look names, departments and dates up in the text, so add what Gemini worked out
+        $normalized = strtolower(trim(implode(' ', [
+            $prompt,
+            $fields['person'],
+            $fields['department'],
+            $fields['start_date']?->format('j F Y'),
+            $fields['leave_category'] === 'sick' ? 'medical' : '',
+        ])));
+
+        return match ($fields['intent']) {
+            'leave', 'shift_swap', 'overtime_claim' => $this->handleStaffRequest($user, $prompt, $this->requestParser->fromFields($user, $prompt, $fields)),
+            'salary_lookup' => $this->handleSalaryQuery($user, $prompt, $normalized),
+            'payroll_draft' => $this->handlePayrollDraftAction($user, $prompt),
+            'cancel_employee_leave' => $this->handleCancelLeaveAndRescheduleAction($user, $prompt, $normalized),
+            'record_employee_leave' => $this->handleLeaveAndRescheduleAction($user, $prompt, $normalized),
+            'schedule_shifts' => $this->handleShiftSchedulingAction($user, $prompt, $normalized),
+            'attendance_anomalies' => $this->handleAttendanceAnomalyAction($user, $prompt, $normalized),
+            'policy_question' => $this->handlePolicyRagQuery($user, $prompt, strtolower($prompt.' '.implode(' ', $fields['search_terms']))),
+            default => $this->plainReply('other', implode(', ', $user->allowedPolicyScopes()), 'I can help with leave, shift swaps, overtime claims and HR policy questions'.($user->isStaff() ? '' : ', and with rosters and attendance checks').'. What would you like to do?'),
+        };
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function routeByRules(User $user, string $prompt): array
+    {
         $normalized = strtolower(trim($prompt));
 
-        // 1. Intent Detection (deterministic PHP NLP/keyword parser)
         // The user's own leave, swap or overtime comes first: "cuti tanpa gaji" is not a salary question.
         $parsedRequest = $this->requestParser->parse($user, $prompt);
 
@@ -1075,6 +1119,11 @@ class AloraAgentService
             $topDoc = $top['doc'];
         }
 
+        // HR Admin policies, such as salary bands, are quoted as they are and never sent to Gemini
+        $sources = $scored->where('score', '>', 0)->pluck('doc')->where('access_scope', '!=', 'hr_admin')->take(3)->values();
+        $written = $topDoc->access_scope !== 'hr_admin' && $sources->isNotEmpty() ? $this->gemini->answerFromPolicies($prompt, $sources) : null;
+        $cited = $written ? $sources->whereIn('code', $written['codes']) : collect([$topDoc]);
+
         $fuzzy = $this->fuzzy->evaluate(0.95, 10, 10, 98);
 
         AuditLog::create([
@@ -1087,8 +1136,8 @@ class AloraAgentService
             'autonomy_tier' => $fuzzy['autonomy_tier'],
             'status' => 'allowed',
             'prompt_text' => $prompt,
-            'details' => "Answered policy Q&A citing {$topDoc->code} ({$topDoc->access_scope} scope).",
-            'metadata' => ['policy_code' => $topDoc->code, 'access_scope' => $topDoc->access_scope],
+            'details' => $cited->isEmpty() ? 'No permitted policy answered this question.' : 'Answered policy Q&A citing '.$cited->pluck('code')->join(', ').($written ? ' (written by Gemini).' : '.'),
+            'metadata' => ['policy_codes' => $cited->pluck('code')->all(), 'written_by_gemini' => (bool) $written],
         ]);
 
         return [
@@ -1097,9 +1146,9 @@ class AloraAgentService
             'rbac_scope_checked' => $scopeChecked,
             'rbac_allowed' => true,
             'fuzzy' => $fuzzy,
-            'message' => "{$topDoc->title} [{$topDoc->code} — Scope: {$topDoc->access_scope}]\n\n{$topDoc->content}",
+            'message' => $written['answer'] ?? "{$topDoc->title} [{$topDoc->code} — Scope: {$topDoc->access_scope}]\n\n{$topDoc->content}",
             'table' => null,
-            'citations' => ["{$topDoc->code}: {$topDoc->title} (Scope: {$topDoc->access_scope})"],
+            'citations' => $cited->map(fn (PolicyDocument $doc) => "{$doc->code}: {$doc->title} (Scope: {$doc->access_scope})")->values()->all(),
             'action_request_id' => null,
         ];
     }
@@ -1291,7 +1340,7 @@ class AloraAgentService
 
     private function resolveDepartment(string $normalized): ?Department
     {
-        if (str_contains($normalized, 'engineering') || str_contains($normalized, 'eng')) {
+        if (preg_match('/\b(eng|engineering|kejuruteraan)\b/', $normalized)) {
             return Department::where('code', 'ENG')->first();
         }
         if (str_contains($normalized, 'human resource') || preg_match('/\bhr\b/', $normalized)) {

@@ -22,7 +22,7 @@
                 @if($smtpConfigured)
                     Real formatted HTML emails are automatically dispatched via Gmail SMTP to {{ $notifyEmail }} and archived here in MySQL.
                 @else
-                    All formal HTML emails are generated and archived in MySQL (`email_logs`). Set your 16-character Gmail App Password in <code>MAIL_PASSWORD</code> inside <code>.env</code> to send directly to {{ $notifyEmail }}.
+                    All formal HTML emails are generated and archived in MySQL (`email_logs`). Set <code>MAIL_USERNAME</code> and <code>MAIL_PASSWORD</code> (a 16-character Gmail App Password) to send them to {{ $notifyEmail }}.
                 @endif
             </p>
         </div>

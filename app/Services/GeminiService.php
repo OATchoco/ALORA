@@ -21,6 +21,9 @@ class GeminiService
 
     private const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 
+    /** Set after a failed call, so that one message never waits for Gemini twice. */
+    private bool $hasFailed = false;
+
     public function isConfigured(): bool
     {
         return filled(config('services.gemini.key'));
@@ -141,14 +144,14 @@ class GeminiService
      */
     private function generate(string $instruction, string $input, array $schema): ?array
     {
-        if (! $this->isConfigured()) {
+        if (! $this->isConfigured() || $this->hasFailed) {
             return null;
         }
 
         try {
             $response = Http::withHeaders(['x-goog-api-key' => config('services.gemini.key')])
                 ->connectTimeout(4)
-                ->timeout(12)
+                ->timeout(8)
                 ->post(self::ENDPOINT, [
                     'model' => config('services.gemini.model'),
                     'system_instruction' => $instruction,
@@ -158,12 +161,14 @@ class GeminiService
                     'generation_config' => ['thinking_level' => 'low'],
                 ]);
         } catch (\Throwable $e) {
+            $this->hasFailed = true;
             Log::warning('Gemini is unreachable.', ['exception' => $e::class]);
 
             return null;
         }
 
         if ($response->failed()) {
+            $this->hasFailed = true;
             Log::warning('Gemini refused the request.', ['status' => $response->status(), 'reason' => mb_substr((string) $response->json('error.message'), 0, 200)]);
 
             return null;

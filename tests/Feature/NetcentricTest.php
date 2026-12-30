@@ -62,6 +62,7 @@ class NetcentricTest extends TestCase
             ->assertJsonPath('response.status', 'request_submitted')
             ->assertJsonPath('response.understood_by', 'Built-in rules');
         $this->chat($this->staff, 'What is the annual leave policy?')->assertJsonPath('response.status', 'allowed');
+        Http::assertSentCount(2);
     }
 
     public function test_policy_answers_use_only_permitted_policies(): void

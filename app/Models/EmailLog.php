@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class EmailLog extends Model
 {
     protected $fillable = [
-        'leave_request_id',
+        'staff_request_id',
         'action_request_id',
         'recipient_email',
         'recipient_name',
@@ -28,9 +28,9 @@ class EmailLog extends Model
         ];
     }
 
-    public function leaveRequest(): BelongsTo
+    public function staffRequest(): BelongsTo
     {
-        return $this->belongsTo(LeaveRequest::class);
+        return $this->belongsTo(StaffRequest::class);
     }
 
     public function actionRequest(): BelongsTo

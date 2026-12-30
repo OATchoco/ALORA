@@ -61,8 +61,10 @@ class DailyAttendanceSimulationService
         $startStr = $now->copy()->subDays(max(0, $lookbackDays))->toDateString();
 
         $shifts = Shift::with(['employee', 'department'])
-            ->whereBetween('shift_date', [$startStr, $todayStr])
+            ->whereDate('shift_date', '>=', $startStr)
+            ->whereDate('shift_date', '<=', $todayStr)
             ->where('status', '!=', 'cancelled')
+            ->where('is_rest_day', false)
             ->orderBy('shift_date')
             ->orderBy('department_id')
             ->orderBy('employee_id')
@@ -73,7 +75,8 @@ class DailyAttendanceSimulationService
         }
 
         // Load existing logs in the same window keyed by "YYYY-MM-DD|employee_id"
-        $existingLogs = AttendanceLog::whereBetween('attendance_date', [$startStr, $todayStr])
+        $existingLogs = AttendanceLog::whereDate('attendance_date', '>=', $startStr)
+            ->whereDate('attendance_date', '<=', $todayStr)
             ->get()
             ->keyBy(fn (AttendanceLog $log) => $log->attendance_date->toDateString().'|'.$log->employee_id);
 
@@ -191,6 +194,7 @@ class DailyAttendanceSimulationService
         $todayShifts = Shift::with(['employee', 'department'])
             ->whereDate('shift_date', $todayStr)
             ->where('status', '!=', 'cancelled')
+            ->where('is_rest_day', false)
             ->orderBy('start_time')
             ->get();
 
@@ -211,6 +215,7 @@ class DailyAttendanceSimulationService
 
             if ($log && $log->status === 'on_leave') {
                 $onLeave++;
+
                 continue;
             }
 

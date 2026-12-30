@@ -18,6 +18,7 @@ class Employee extends Model
         'employment_status',
         'base_salary_rm',
         'allowance_rm',
+        'ot_eligible',
         'annual_leave_balance',
         'medical_leave_balance',
         'hired_at',
@@ -28,6 +29,7 @@ class Employee extends Model
         return [
             'base_salary_rm' => 'decimal:2',
             'allowance_rm' => 'decimal:2',
+            'ot_eligible' => 'boolean',
             'annual_leave_balance' => 'integer',
             'medical_leave_balance' => 'integer',
             'hired_at' => 'date',
@@ -52,6 +54,11 @@ class Employee extends Model
     public function attendanceLogs(): HasMany
     {
         return $this->hasMany(AttendanceLog::class);
+    }
+
+    public function staffRequests(): HasMany
+    {
+        return $this->hasMany(StaffRequest::class);
     }
 
     public function payrollDrafts(): HasMany

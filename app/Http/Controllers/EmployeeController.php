@@ -87,6 +87,7 @@ class EmployeeController extends Controller
             'employment_status' => ['required', Rule::in(['active', 'probation', 'inactive'])],
             'base_salary_rm' => ['required', 'numeric', 'min:1500', 'max:100000'],
             'allowance_rm' => ['required', 'numeric', 'min:0', 'max:50000'],
+            'ot_eligible' => ['sometimes', 'boolean'],
             'annual_leave_balance' => ['required', 'integer', 'min:0', 'max:60'],
             'medical_leave_balance' => ['required', 'integer', 'min:0', 'max:60'],
             'hired_at' => ['required', 'date'],
@@ -157,6 +158,7 @@ class EmployeeController extends Controller
         if ($isHrAdmin) {
             $rules['base_salary_rm'] = ['required', 'numeric', 'min:1500', 'max:100000'];
             $rules['allowance_rm'] = ['required', 'numeric', 'min:0', 'max:50000'];
+            $rules['ot_eligible'] = ['sometimes', 'boolean'];
         }
 
         $validated = $request->validate($rules);

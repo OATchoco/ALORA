@@ -9,10 +9,10 @@ use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\EmailLogController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\FuzzySimulatorController;
-use App\Http\Controllers\LeaveRequestController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PolicyDocumentController;
 use App\Http\Controllers\ShiftController;
+use App\Http\Controllers\StaffRequestController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -70,13 +70,21 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/notifications/{notification}/open', [NotificationController::class, 'open'])->name('notifications.open');
     Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllRead'])->name('notifications.mark-all-read');
 
-    // Closed-Loop Leave Applications (Staff views own; Manager views all; HR Admin Approves/Rejects)
-    Route::get('/leave-requests', [LeaveRequestController::class, 'index'])->name('leave-requests.index');
-    Route::get('/leave-requests/{leaveRequest}', [LeaveRequestController::class, 'show'])->name('leave-requests.show');
-    Route::middleware('role:hr_admin')->group(function (): void {
-        Route::post('/leave-requests/{leaveRequest}/approve', [LeaveRequestController::class, 'approve'])->name('leave-requests.approve');
-        Route::post('/leave-requests/{leaveRequest}/reject', [LeaveRequestController::class, 'reject'])->name('leave-requests.reject');
+    // Staff Requests: leave, shift swap and overtime. Who may view or decide is checked per request.
+    Route::get('/requests', [StaffRequestController::class, 'index'])->name('requests.index');
+    Route::get('/requests/create', [StaffRequestController::class, 'create'])->name('requests.create');
+    Route::post('/requests', [StaffRequestController::class, 'store'])->name('requests.store');
+    Route::get('/requests/{staffRequest}', [StaffRequestController::class, 'show'])->name('requests.show');
+    Route::get('/requests/{staffRequest}/edit', [StaffRequestController::class, 'edit'])->name('requests.edit');
+    Route::put('/requests/{staffRequest}', [StaffRequestController::class, 'update'])->name('requests.update');
+    Route::post('/requests/{staffRequest}/cancel', [StaffRequestController::class, 'cancel'])->name('requests.cancel');
+    Route::middleware('role:manager,hr_admin')->group(function (): void {
+        Route::post('/requests/{staffRequest}/approve', [StaffRequestController::class, 'approve'])->name('requests.approve');
+        Route::post('/requests/{staffRequest}/reject', [StaffRequestController::class, 'reject'])->name('requests.reject');
     });
+
+    // Older notifications and emails still link to the previous leave-only pages
+    Route::redirect('/leave-requests/{any?}', '/requests')->where('any', '.*');
 
     // Formal Workflow Email Outbox (Manager & HR Admin inspect; HR Admin can resend via Gmail SMTP)
     Route::middleware('role:manager,hr_admin')->group(function (): void {

@@ -37,13 +37,14 @@ class AuthController extends Controller
     public function demoLogin(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'role' => ['required', 'in:staff,manager,hr_admin'],
+            'role' => ['required', 'in:staff,manager,hr_admin,hr_admin_peer'],
         ]);
 
         $emailMap = [
             'staff' => 'staff@alora.demo',
             'manager' => 'manager@alora.demo',
             'hr_admin' => 'admin@alora.demo',
+            'hr_admin_peer' => 'admin2@alora.demo',
         ];
 
         $user = User::where('email', $emailMap[$validated['role']])->firstOrFail();

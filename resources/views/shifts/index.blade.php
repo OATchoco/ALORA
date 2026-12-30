@@ -214,7 +214,7 @@
                                     </td>
                                 @elseif($leaveLog)
                                     @php
-                                        $leaveShort = str_contains(strtolower((string) $leaveLog->remarks), 'medical') ? 'MC' : 'AL';
+                                        $leaveShort = match (true) { str_contains(strtolower((string) $leaveLog->remarks), 'medical') => 'MC', str_contains(strtolower((string) $leaveLog->remarks), 'unpaid') => 'UL', default => 'AL' };
                                     @endphp
                                     <td colspan="2" class="border border-[#14140f] bg-[#14140f] text-center py-2 px-1" title="{{ $emp->full_name }} · {{ $leaveLog->remarks ?: 'On Leave' }}">
                                         @if($canManage)

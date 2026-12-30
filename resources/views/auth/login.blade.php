@@ -161,6 +161,12 @@
                             <span class="text-[14px] font-medium text-[#beff50] border-b border-[#beff50] whitespace-nowrap shrink-0">Enter &rarr;</span>
                         </button>
                     </form>
+
+                    <form method="POST" action="{{ route('demo.login') }}">
+                        @csrf
+                        <input type="hidden" name="role" value="hr_admin_peer">
+                        <button type="submit" class="text-[13px] text-[#6e6e64] hover:text-[#14140f] border-b border-[#d2d2c8] cursor-pointer">Enter as the second HR Admin (approves the first HR Admin's requests)</button>
+                    </form>
                 </div>
             </div>
 

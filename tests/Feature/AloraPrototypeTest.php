@@ -23,6 +23,7 @@ class AloraPrototypeTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->travelTo(Carbon::parse('2026-12-10 10:00:00'));
         $this->seed(DatabaseSeeder::class);
     }
 
@@ -226,12 +227,12 @@ class AloraPrototypeTest extends TestCase
         $this->assertSame($initialBalance - 1, (int) $tan->annual_leave_balance);
         $this->assertDatabaseHas('attendance_logs', [
             'employee_id' => $tan->id,
-            'attendance_date' => '2026-12-18',
+            'attendance_date' => '2026-12-18 00:00:00',
             'status' => 'on_leave',
         ]);
         $this->assertDatabaseMissing('shifts', [
             'employee_id' => $tan->id,
-            'shift_date' => '2026-12-18',
+            'shift_date' => '2026-12-18 00:00:00',
         ]);
         $this->assertSame(4, Shift::where('department_id', $tan->department_id)->whereDate('shift_date', '2026-12-18')->count());
 
@@ -257,12 +258,12 @@ class AloraPrototypeTest extends TestCase
         $this->assertSame($initialBalance, (int) $tan->annual_leave_balance);
         $this->assertDatabaseMissing('attendance_logs', [
             'employee_id' => $tan->id,
-            'attendance_date' => '2026-12-18',
+            'attendance_date' => '2026-12-18 00:00:00',
             'status' => 'on_leave',
         ]);
         $this->assertDatabaseHas('shifts', [
             'employee_id' => $tan->id,
-            'shift_date' => '2026-12-18',
+            'shift_date' => '2026-12-18 00:00:00',
         ]);
         $this->assertSame(5, Shift::where('department_id', $tan->department_id)->whereDate('shift_date', '2026-12-18')->count());
 

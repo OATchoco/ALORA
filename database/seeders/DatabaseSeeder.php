@@ -50,6 +50,16 @@ class DatabaseSeeder extends Seeder
             'email_verified_at' => now(),
         ]);
 
+        // Second HR Admin: nobody may approve their own request
+        $peerAdminUser = User::create([
+            'name' => 'Daniel Chong Wei Jie',
+            'email' => 'admin2@alora.demo',
+            'role' => User::ROLE_HR_ADMIN,
+            'job_title' => 'Payroll & Compliance Officer',
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+        ]);
+
         // 2. Departments
         $opsDept = Department::create([
             'name' => 'Operations',
@@ -85,7 +95,7 @@ class DatabaseSeeder extends Seeder
             ['EMP-009', null, $engDept->id, 'Arvind A/L Rajendran', 'arvind.r@alora.demo', 'Systems Architect', 8600.00, 750.00, 15, 14, '2019-10-01'],
             ['EMP-010', $adminUser->id, $hrDept->id, 'Puan Nurul Huda Binti Ismail', 'admin@alora.demo', 'HR Administrator', 6200.00, 600.00, 16, 14, '2020-01-15'],
             ['EMP-011', null, $hrDept->id, 'Farah Nadiah Binti Azman', 'farah.azman@alora.demo', 'Talent Acquisition Specialist', 4800.00, 400.00, 14, 14, '2022-07-18'],
-            ['EMP-012', null, $hrDept->id, 'Daniel Chong Wei Jie', 'daniel.chong@alora.demo', 'Payroll & Compliance Officer', 5200.00, 450.00, 13, 14, '2021-05-03'],
+            ['EMP-012', $peerAdminUser->id, $hrDept->id, 'Daniel Chong Wei Jie', 'daniel.chong@alora.demo', 'Payroll & Compliance Officer', 5200.00, 450.00, 13, 14, '2021-05-03'],
         ];
 
         $employees = [];
@@ -100,6 +110,7 @@ class DatabaseSeeder extends Seeder
                 'employment_status' => 'active',
                 'base_salary_rm' => $row[6],
                 'allowance_rm' => $row[7],
+                'ot_eligible' => $row[6] <= 4000 || $row[0] === 'EMP-002',
                 'annual_leave_balance' => $row[8],
                 'medical_leave_balance' => $row[9],
                 'hired_at' => $row[10],

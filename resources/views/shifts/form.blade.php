@@ -60,10 +60,18 @@
             <div>
                 <label for="status" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] mb-1.5">Status</label>
                 <select id="status" name="status" required class="w-full rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3.5 py-2.5 text-[14px] focus:border-[#14140f] focus:outline-none">
-                    @foreach(['scheduled', 'completed', 'cancelled'] as $st)
+                    @foreach(['scheduled', 'swapped', 'completed', 'cancelled'] as $st)
                         <option value="{{ $st }}" @selected(old('status', $shift->status) === $st)>{{ ucfirst($st) }}</option>
                     @endforeach
                 </select>
+            </div>
+
+            <div class="sm:col-span-2">
+                <input type="hidden" name="is_rest_day" value="0">
+                <label class="flex items-center gap-2.5 text-[14px] cursor-pointer">
+                    <input type="checkbox" name="is_rest_day" value="1" @checked(old('is_rest_day', $shift->is_rest_day)) class="w-4 h-4">
+                    Rest day (no work scheduled)
+                </label>
             </div>
         </div>
 

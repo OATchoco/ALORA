@@ -10,16 +10,20 @@ use App\Models\Employee;
 use App\Models\PayrollDraft;
 use App\Models\PolicyDocument;
 use App\Models\Shift;
+use App\Models\StaffRequest;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class AloraAgentService
 {
     public function __construct(
         private readonly MamdaniFuzzyService $fuzzy,
         private readonly DailyAttendanceSimulationService $attendanceSim,
-        private readonly LeaveWorkflowService $leaveWorkflow
+        private readonly StaffRequestService $staffRequests,
+        private readonly StaffRequestPromptParser $requestParser
     ) {}
 
     /**
@@ -32,6 +36,13 @@ class AloraAgentService
         $normalized = strtolower(trim($prompt));
 
         // 1. Intent Detection (deterministic PHP NLP/keyword parser)
+        // The user's own leave, swap or overtime comes first: "cuti tanpa gaji" is not a salary question.
+        $parsedRequest = $this->requestParser->parse($user, $prompt);
+
+        if ($parsedRequest) {
+            return $this->handleStaffRequest($user, $prompt, $parsedRequest);
+        }
+
         if ($this->matchesAny($normalized, ['salary', 'gaji', 'compensation', 'pay slip', 'payslip', 'how much does', 'earn'])) {
             return $this->handleSalaryQuery($user, $prompt, $normalized);
         }
@@ -42,10 +53,6 @@ class AloraAgentService
 
         if ($this->isCancelLeaveAndReschedulePrompt($normalized)) {
             return $this->handleCancelLeaveAndRescheduleAction($user, $prompt, $normalized);
-        }
-
-        if ($this->isStaffLeaveApplicationPrompt($normalized)) {
-            return $this->handleStaffLeaveApplication($user, $prompt, $normalized);
         }
 
         if ($this->isLeaveAndReschedulePrompt($normalized)) {
@@ -102,7 +109,7 @@ class AloraAgentService
                 'fuzzy' => null,
                 'message' => "Access Denied (Pre-Retrieval RBAC): Your role ({$user->roleLabel()}) is restricted to scopes ["
                     .implode(', ', $user->allowedPolicyScopes())
-                    ."]. Employee compensation records require hr_admin clearance. This request was blocked BEFORE querying MySQL and has been recorded in the audit log.",
+                    .']. Employee compensation records require hr_admin clearance. This request was blocked BEFORE querying MySQL and has been recorded in the audit log.',
                 'table' => null,
                 'citations' => [],
                 'action_request_id' => null,
@@ -205,46 +212,24 @@ class AloraAgentService
         $fuzzy = $this->fuzzy->evaluate(0.94, 18, 15, 92);
 
         $nextMonday = Carbon::now()->next(Carbon::MONDAY);
-        $shiftTemplates = [
-            ['type' => 'morning', 'start' => '08:00:00', 'end' => '17:00:00', 'break' => 60],
-            ['type' => 'afternoon', 'start' => '13:00:00', 'end' => '22:00:00', 'break' => 60],
-        ];
-
         $createdRows = [];
+        $shiftCount = 0;
 
-        $actionRequest = DB::transaction(function () use ($user, $department, $employees, $fuzzy, $nextMonday, $shiftTemplates, &$createdRows, $prompt) {
-            foreach ($employees as $idx => $emp) {
-                for ($day = 0; $day < 5; $day++) {
-                    $date = $nextMonday->copy()->addDays($day);
-                    $tpl = $shiftTemplates[($idx + $day) % count($shiftTemplates)];
+        $actionRequest = DB::transaction(function () use ($user, $department, $employees, $fuzzy, $nextMonday, &$createdRows, &$shiftCount, $prompt) {
+            for ($day = 0; $day < 5; $day++) {
+                $date = $nextMonday->copy()->addDays($day);
+                $dayShifts = $this->assignDayShifts($department, $date->toDateString(), $user, $day);
+                $shiftCount += $dayShifts->count();
 
-                    Shift::updateOrCreate(
-                        [
-                            'employee_id' => $emp->id,
-                            'shift_date' => $date->toDateString(),
-                        ],
-                        [
-                            'department_id' => $department->id,
-                            'shift_type' => $tpl['type'],
-                            'start_time' => $tpl['start'],
-                            'end_time' => $tpl['end'],
-                            'break_minutes' => $tpl['break'],
-                            'status' => 'scheduled',
-                            'created_by_user_id' => $user->id,
-                            'auto_generated' => true,
-                        ]
-                    );
-
-                    if ($day === 0) {
-                        $createdRows[] = [
-                            $emp->employee_code,
-                            $emp->full_name,
-                            $date->format('D, d M Y'),
-                            ucfirst($tpl['type']),
-                            substr($tpl['start'], 0, 5).' - '.substr($tpl['end'], 0, 5),
-                            $tpl['break'].' min',
-                        ];
-                    }
+                if ($day === 0) {
+                    $createdRows = $dayShifts->map(fn (Shift $shift) => [
+                        $shift->employee->employee_code,
+                        $shift->employee->full_name,
+                        $date->format('D, d M Y'),
+                        ucfirst($shift->shift_type),
+                        substr($shift->start_time, 0, 5).' - '.substr($shift->end_time, 0, 5),
+                        $shift->break_minutes.' min',
+                    ])->all();
                 }
             }
 
@@ -253,7 +238,7 @@ class AloraAgentService
                 'department_id' => $department->id,
                 'action_type' => 'shift_scheduling',
                 'title' => "Weekly Shift Roster — {$department->name} (Week of {$nextMonday->format('d M Y')})",
-                'summary' => 'Auto-scheduled '.($employees->count() * 5)." weekday shifts across {$employees->count()} {$department->name} staff with 60-minute statutory breaks.",
+                'summary' => 'Auto-scheduled '.$shiftCount." weekday shifts across {$employees->count()} {$department->name} staff with 60-minute statutory breaks.",
                 'risk_score' => $fuzzy['risk_score'],
                 'autonomy_tier' => $fuzzy['autonomy_tier'],
                 'tier_label' => $fuzzy['tier_label'],
@@ -263,7 +248,7 @@ class AloraAgentService
                 'payload' => [
                     'department' => $department->name,
                     'week_start' => $nextMonday->toDateString(),
-                    'shifts_committed' => $employees->count() * 5,
+                    'shifts_committed' => $shiftCount,
                     'preview' => $createdRows,
                 ],
                 'reviewed_by_user_id' => $user->id,
@@ -282,8 +267,8 @@ class AloraAgentService
                 'autonomy_tier' => $fuzzy['autonomy_tier'],
                 'status' => 'executed',
                 'prompt_text' => $prompt,
-                'details' => "Tier 1 Auto-Executed: Committed ".($employees->count() * 5)." shifts for {$department->name} to `shifts` table.",
-                'metadata' => ['department_id' => $department->id, 'shifts_count' => $employees->count() * 5],
+                'details' => "Tier 1 Auto-Executed: Committed {$shiftCount} shifts for {$department->name} to `shifts` table.",
+                'metadata' => ['department_id' => $department->id, 'shifts_count' => $shiftCount],
             ]);
 
             return $req;
@@ -295,7 +280,7 @@ class AloraAgentService
             'rbac_scope_checked' => $scopeChecked,
             'rbac_allowed' => true,
             'fuzzy' => $fuzzy,
-            'message' => "Tier 1 Autonomous Execution Complete: Scheduled ".($employees->count() * 5)." weekday shifts for {$department->name} (week starting {$nextMonday->format('d M Y')}) and committed directly to MySQL shifts table. Sample Monday assignments:",
+            'message' => "Tier 1 Autonomous Execution Complete: Scheduled {$shiftCount} weekday shifts for {$department->name} (week starting {$nextMonday->format('d M Y')}) and committed directly to MySQL shifts table. Sample Monday assignments:",
             'table' => [
                 'headers' => ['Code', 'Employee', 'Start Date', 'Shift', 'Hours', 'Break'],
                 'rows' => $createdRows,
@@ -339,8 +324,8 @@ class AloraAgentService
             ];
         }
 
-        $employee = $this->resolveEmployeeFromPrompt($normalized);
-        $targetDate = $this->resolveTargetDateFromPrompt($normalized);
+        $employee = $this->requestParser->findEmployee($normalized);
+        $targetDate = $this->requestParser->dates($normalized)[0] ?? null;
 
         if (! $employee || ! $targetDate) {
             return [
@@ -349,11 +334,15 @@ class AloraAgentService
                 'rbac_scope_checked' => $scopeChecked,
                 'rbac_allowed' => true,
                 'fuzzy' => $this->fuzzy->evaluate(0.45, 20, 15, 90),
-                'message' => 'I could not identify both the employee and the exact date to reschedule. Please specify both, for example: "On 18 December Tan Wei Ming will take an annual leave, redo the scheduling for that day".',
+                'message' => 'I could not identify both the employee and the exact date to reschedule. Please specify both, for example: "On '.today()->addWeek()->format('j F Y').' Tan Wei Ming will take an annual leave, redo the scheduling for that day".',
                 'table' => null,
-                'citations' => ['POL-SHIFT-01 (Standard Shift & Break Guidelines)', 'POL-LEAVE-01 (Annual & Medical Leave Policy)'],
+                'citations' => ['POL-SHIFT-01 (Standard Shift & Break Guidelines)', 'POL-AL-01 (Annual & Medical Leave Policy)'],
                 'action_request_id' => null,
             ];
+        }
+
+        if ($blocked = $this->blockOutsideOwnTeam($user, $employee, $prompt, 'leave_and_reschedule', $scopeChecked)) {
+            return $blocked;
         }
 
         $leaveType = $this->detectLeaveType($normalized);
@@ -370,6 +359,10 @@ class AloraAgentService
 
         $alreadyOnLeave = $existingLog && $existingLog->status === 'on_leave';
 
+        if (! $alreadyOnLeave && $existingLog?->actual_in) {
+            return $this->plainReply('leave_and_reschedule', $scopeChecked, "{$employee->full_name} already has a clock-in record on {$targetDate->format('D, d M Y')}, so leave cannot be recorded for that day.");
+        }
+
         if (! $alreadyOnLeave && (int) $employee->{$balanceCol} < 1) {
             return [
                 'status' => 'allowed',
@@ -379,7 +372,7 @@ class AloraAgentService
                 'fuzzy' => $fuzzy,
                 'message' => "Cannot record {$leaveLabel} for {$employee->full_name} ({$employee->employee_code}) on {$targetDate->format('D, d M Y')}: remaining {$leaveLabel} balance is 0 days.",
                 'table' => null,
-                'citations' => ['POL-LEAVE-01 (Annual & Medical Leave Policy)'],
+                'citations' => ['POL-AL-01 (Annual & Medical Leave Policy)'],
                 'action_request_id' => null,
             ];
         }
@@ -400,6 +393,7 @@ class AloraAgentService
             $leaveLabel,
             $balanceCol,
             $alreadyOnLeave,
+            $existingLog,
             $balanceBefore,
             $balanceAfter,
             $fuzzy,
@@ -418,21 +412,17 @@ class AloraAgentService
 
             $scheduledIn = $removedShift?->start_time ?? '08:00:00';
 
-            // Record on_leave status in attendance_logs
-            AttendanceLog::updateOrCreate(
-                [
-                    'employee_id' => $employee->id,
-                    'attendance_date' => $dateStr,
-                ],
-                [
+            // An existing leave record keeps its remark, which may point to the approved request
+            if (! $alreadyOnLeave) {
+                ($existingLog ?? new AttendanceLog(['employee_id' => $employee->id, 'attendance_date' => $dateStr]))->fill([
                     'scheduled_in' => $scheduledIn,
                     'actual_in' => null,
                     'actual_out' => null,
                     'late_minutes' => 0,
                     'status' => 'on_leave',
                     'remarks' => "{$leaveLabel} — rescheduled via ALORA",
-                ]
-            );
+                ])->save();
+            }
 
             $prevShiftNote = $removedShift
                 ? ucfirst($removedShift->shift_type).' ('.substr($removedShift->start_time, 0, 5).'–'.substr($removedShift->end_time, 0, 5).') removed'
@@ -451,50 +441,15 @@ class AloraAgentService
                 $alreadyOnLeave ? 'Already on leave (no double deduction)' : $prevShiftNote,
             ];
 
-            // Rebalance remaining active staff in the same department for that specific day
-            $onLeaveEmployeeIds = AttendanceLog::whereDate('attendance_date', $dateStr)
-                ->where('status', 'on_leave')
-                ->pluck('employee_id')
-                ->all();
-
-            $activePeers = Employee::where('department_id', $department->id)
-                ->whereNotIn('id', $onLeaveEmployeeIds)
-                ->orderBy('employee_code')
-                ->get();
-
-            $shiftTemplates = [
-                ['type' => 'morning', 'start' => '08:00:00', 'end' => '17:00:00', 'break' => 60],
-                ['type' => 'afternoon', 'start' => '13:00:00', 'end' => '22:00:00', 'break' => 60],
-            ];
-
-            foreach ($activePeers as $idx => $peer) {
-                $tpl = $shiftTemplates[$idx % count($shiftTemplates)];
-
-                Shift::updateOrCreate(
-                    [
-                        'employee_id' => $peer->id,
-                        'shift_date' => $dateStr,
-                    ],
-                    [
-                        'department_id' => $department->id,
-                        'shift_type' => $tpl['type'],
-                        'start_time' => $tpl['start'],
-                        'end_time' => $tpl['end'],
-                        'break_minutes' => $tpl['break'],
-                        'status' => 'scheduled',
-                        'created_by_user_id' => $user->id,
-                        'auto_generated' => true,
-                    ]
-                );
-
+            foreach ($this->assignDayShifts($department, $dateStr, $user) as $shift) {
                 $rebalancedCount++;
                 $scheduleRows[] = [
-                    $peer->employee_code,
-                    $peer->full_name,
-                    ucfirst($tpl['type']).' Shift',
-                    substr($tpl['start'], 0, 5).'–'.substr($tpl['end'], 0, 5),
-                    '8h (60m break)',
-                    'Rebalanced coverage',
+                    $shift->employee->employee_code,
+                    $shift->employee->full_name,
+                    ucfirst($shift->shift_type).' Shift',
+                    substr($shift->start_time, 0, 5).'–'.substr($shift->end_time, 0, 5),
+                    $shift->netHours().'h',
+                    $shift->auto_generated ? 'Rebalanced coverage' : 'Kept as set',
                 ];
             }
 
@@ -565,7 +520,7 @@ class AloraAgentService
                 'headers' => ['Code', 'Employee', 'Assignment', 'Hours', 'Leave / Net', 'Action Taken'],
                 'rows' => $scheduleRows,
             ],
-            'citations' => ['POL-LEAVE-01 (Annual & Medical Leave Policy)', 'POL-SHIFT-01 (Standard Shift & Break Guidelines)'],
+            'citations' => ['POL-AL-01 (Annual & Medical Leave Policy)', 'POL-SHIFT-01 (Standard Shift & Break Guidelines)'],
             'action_request_id' => $actionRequest->id,
             'roster_week' => $targetDate->copy()->startOfWeek(Carbon::MONDAY)->toDateString(),
             'roster_label' => 'Open '.$targetDate->format('d M').' Roster Board',
@@ -597,15 +552,15 @@ class AloraAgentService
                 'rbac_scope_checked' => $scopeChecked,
                 'rbac_allowed' => false,
                 'fuzzy' => null,
-                'message' => 'Access Denied (Pre-Retrieval RBAC): Cancelling leave records and rescheduling departmental shifts requires Manager or HR Admin clearance. This request was blocked before querying or updating MySQL.',
+                'message' => 'Access Denied (Pre-Retrieval RBAC): Cancelling leave records and rescheduling departmental shifts requires Manager or HR Admin clearance. To cancel your own pending request, open Requests and choose Cancel.',
                 'table' => null,
                 'citations' => [],
                 'action_request_id' => null,
             ];
         }
 
-        $employee = $this->resolveEmployeeFromPrompt($normalized);
-        $targetDate = $this->resolveTargetDateFromPrompt($normalized);
+        $employee = $this->requestParser->findEmployee($normalized);
+        $targetDate = $this->requestParser->dates($normalized)[0] ?? null;
 
         if (! $employee || ! $targetDate) {
             return [
@@ -614,11 +569,15 @@ class AloraAgentService
                 'rbac_scope_checked' => $scopeChecked,
                 'rbac_allowed' => true,
                 'fuzzy' => $this->fuzzy->evaluate(0.45, 20, 15, 90),
-                'message' => 'Please specify both the employee and the date to cancel leave for, e.g.: "Cancel the leave for Tan Wei Ming on 18 December and reschedule the shift".',
+                'message' => 'Please specify both the employee and the date to cancel leave for, e.g.: "Cancel the leave for Tan Wei Ming on '.today()->addWeek()->format('j F Y').' and reschedule the shift".',
                 'table' => null,
-                'citations' => ['POL-LEAVE-01 (Annual & Medical Leave Policy)'],
+                'citations' => ['POL-AL-01 (Annual & Medical Leave Policy)'],
                 'action_request_id' => null,
             ];
+        }
+
+        if ($blocked = $this->blockOutsideOwnTeam($user, $employee, $prompt, 'leave_cancel_and_reschedule', $scopeChecked)) {
+            return $blocked;
         }
 
         $dateStr = $targetDate->toDateString();
@@ -651,21 +610,24 @@ class AloraAgentService
                 'fuzzy' => $fuzzy,
                 'message' => "No active leave record was found for {$employee->full_name} ({$employee->employee_code}) on {$targetDate->format('D, d M Y')}. Their Annual Leave balance remains unchanged at {$employee->annual_leave_balance} days (no duplicate refund applied).",
                 'table' => null,
-                'citations' => ['POL-LEAVE-01 (Annual & Medical Leave Policy)'],
+                'citations' => ['POL-AL-01 (Annual & Medical Leave Policy)'],
                 'action_request_id' => null,
             ];
         }
 
         $remarksLower = strtolower((string) $existingLeave->remarks);
-        $leaveType = (str_contains($remarksLower, 'medical') || $this->detectLeaveType($normalized) === 'medical')
-            ? 'medical'
-            : 'annual';
+        $leaveType = match (true) {
+            str_contains($remarksLower, 'unpaid') => 'unpaid',
+            str_contains($remarksLower, 'medical') => 'medical',
+            default => 'annual',
+        };
         $balanceCol = $leaveType === 'medical' ? 'medical_leave_balance' : 'annual_leave_balance';
-        $leaveLabel = $leaveType === 'medical' ? 'Medical Leave' : 'Annual Leave';
+        $leaveLabel = ucfirst($leaveType).' Leave';
+        $refundDays = $leaveType === 'unpaid' ? 0 : 1;
 
         $department = $employee->department;
         $balanceBefore = (int) $employee->{$balanceCol};
-        $balanceAfter = $balanceBefore + 1;
+        $balanceAfter = $balanceBefore + $refundDays;
         $scheduleRows = [];
         $rescheduledCount = 0;
 
@@ -686,57 +648,24 @@ class AloraAgentService
             &$scheduleRows,
             &$rescheduledCount
         ) {
-            // 1. Add back +1 leave day
+            // 1. Add the leave day back (unpaid leave never used one)
             $employee->update([$balanceCol => $balanceAfter]);
 
             // 2. Remove the on_leave attendance record for that date
             $existingLeave->delete();
+            $this->closeFullyCancelledRequest((string) $existingLeave->remarks);
 
-            // 3. Rebalance full active department team (now including the returned employee)
-            $stillOnLeaveIds = AttendanceLog::whereDate('attendance_date', $dateStr)
-                ->where('status', 'on_leave')
-                ->pluck('employee_id')
-                ->all();
-
-            $activeTeam = Employee::where('department_id', $department->id)
-                ->whereNotIn('id', $stillOnLeaveIds)
-                ->orderBy('employee_code')
-                ->get();
-
-            $shiftTemplates = [
-                ['type' => 'morning', 'start' => '08:00:00', 'end' => '17:00:00', 'break' => 60],
-                ['type' => 'afternoon', 'start' => '13:00:00', 'end' => '22:00:00', 'break' => 60],
-            ];
-
-            foreach ($activeTeam as $idx => $member) {
-                $tpl = $shiftTemplates[$idx % count($shiftTemplates)];
-
-                Shift::updateOrCreate(
-                    [
-                        'employee_id' => $member->id,
-                        'shift_date' => $dateStr,
-                    ],
-                    [
-                        'department_id' => $department->id,
-                        'shift_type' => $tpl['type'],
-                        'start_time' => $tpl['start'],
-                        'end_time' => $tpl['end'],
-                        'break_minutes' => $tpl['break'],
-                        'status' => 'scheduled',
-                        'created_by_user_id' => $user->id,
-                        'auto_generated' => true,
-                    ]
-                );
-
+            // 3. Rebalance the team, now including the returned employee
+            foreach ($this->assignDayShifts($department, $dateStr, $user) as $shift) {
                 $rescheduledCount++;
-                $isReturned = $member->id === $employee->id;
+                $isReturned = $shift->employee_id === $employee->id;
 
                 $scheduleRows[] = [
-                    $member->employee_code,
-                    $member->full_name,
-                    ucfirst($tpl['type']).' Shift',
-                    substr($tpl['start'], 0, 5).'–'.substr($tpl['end'], 0, 5),
-                    $isReturned ? "{$balanceBefore} → {$balanceAfter} days (+1)" : '8h (60m break)',
+                    $shift->employee->employee_code,
+                    $shift->employee->full_name,
+                    ucfirst($shift->shift_type).' Shift',
+                    substr($shift->start_time, 0, 5).'–'.substr($shift->end_time, 0, 5),
+                    $isReturned ? "{$balanceBefore} → {$balanceAfter} days" : $shift->netHours().'h',
                     $isReturned ? 'Leave cancelled & restored to roster' : 'Rebalanced coverage',
                 ];
             }
@@ -799,12 +728,12 @@ class AloraAgentService
             'rbac_scope_checked' => $scopeChecked,
             'rbac_allowed' => true,
             'fuzzy' => $fuzzy,
-            'message' => "Tier 1 Autonomous Execution Complete: Cancelled {$leaveLabel} for {$employee->full_name} ({$employee->employee_code}) on {$targetDate->format('D, d M Y')}, added back +1 day to {$leaveLabel} balance ({$balanceBefore} → {$balanceAfter} days), and rescheduled {$rescheduledCount} {$department->name} staff for full shift coverage.",
+            'message' => "Tier 1 Autonomous Execution Complete: Cancelled {$leaveLabel} for {$employee->full_name} ({$employee->employee_code}) on {$targetDate->format('D, d M Y')}, ".($refundDays ? "added 1 day back to the balance ({$balanceBefore} → {$balanceAfter} days)" : 'left the balance unchanged (unpaid leave)').", and rescheduled {$rescheduledCount} {$department->name} staff for full shift coverage.",
             'table' => [
                 'headers' => ['Code', 'Employee', 'Assignment', 'Hours', 'Leave / Net', 'Action Taken'],
                 'rows' => $scheduleRows,
             ],
-            'citations' => ['POL-LEAVE-01 (Annual & Medical Leave Policy)', 'POL-SHIFT-01 (Standard Shift & Break Guidelines)'],
+            'citations' => ['POL-AL-01 (Annual & Medical Leave Policy)', 'POL-SHIFT-01 (Standard Shift & Break Guidelines)'],
             'action_request_id' => $actionRequest->id,
             'roster_week' => $targetDate->copy()->startOfWeek(Carbon::MONDAY)->toDateString(),
             'roster_label' => 'Open '.$targetDate->format('d M').' Roster Board',
@@ -1057,7 +986,7 @@ class AloraAgentService
             'rbac_scope_checked' => $scopeChecked,
             'rbac_allowed' => true,
             'fuzzy' => $fuzzy,
-            'message' => "Tier 3 Human-Only Escalation (Action #{$actionRequest->id}): Simulated payroll draft for {$payPeriod} (Total Net: RM ".number_format($totalNet, 2).") has been saved to payroll_drafts and LOCKED in the HR Admin HITL Queue. ALORA never executes live payment disbursement.",
+            'message' => "Tier 3 Human-Only Escalation (Action #{$actionRequest->id}): Simulated payroll draft for {$payPeriod} (Total Net: RM ".number_format($totalNet, 2).') has been saved to payroll_drafts and LOCKED in the HR Admin HITL Queue. ALORA never executes live payment disbursement.',
             'table' => [
                 'headers' => ['Code', 'Employee', 'Base (RM)', 'Allow + Encash', 'EPF (11%)', 'SOCSO (RM)', 'Late Ded. (RM)', 'Net Draft (RM)'],
                 'rows' => array_slice($previewRows, 0, 8),
@@ -1183,126 +1112,146 @@ class AloraAgentService
         return $hasCancel && $hasLeave;
     }
 
-    private function isStaffLeaveApplicationPrompt(string $normalized): bool
-    {
-        $hasLeave = $this->matchesAny($normalized, [
-            'annual leave', 'medical leave', 'sick leave', 'leave', 'cuti',
-        ]) || preg_match('/\bmc\b/', $normalized) === 1;
-
-        if (! $hasLeave) {
-            return false;
-        }
-
-        // If the prompt explicitly asks to redo/reschedule shifts (Manager/HR scheduling command), let leave_and_reschedule handle it
-        if ($this->matchesAny($normalized, ['redo', 'reschedule', 'rescheduled', 'scheduling', 'roster'])) {
-            return false;
-        }
-
-        return $this->matchesAny($normalized, [
-            'apply', 'applying', 'request', 'submit', 'mohon', 'memohon',
-            'i want to take', 'i need to take', 'can i take', 'want to apply', 'nak cuti', 'minta cuti',
-        ]);
-    }
-
     /**
-     * Closed-Loop Employee Leave Application Workflow:
-     * Staff applies via Chat -> 3-Factor AI Attendance/Coverage Brief + Dynamic Fuzzy Risk
-     * -> Formal Email to HR (afiqazman48@gmail.com) -> Pop-up Notification in HR Dashboard -> HR Approves/Rejects.
+     * Submit the user's own leave, shift swap or overtime. The rules are the same as for the request form.
+     *
+     * @param  array{data: array<string, mixed>, missing: string|null}  $parsed
+     * @return array<string, mixed>
      */
-    private function handleStaffLeaveApplication(User $user, string $prompt, string $normalized): array
+    private function handleStaffRequest(User $user, string $prompt, array $parsed): array
     {
-        $scopeChecked = 'self_service (Own Leave Application)';
-        $employee = $user->employee()->with('department')->first();
+        $scopeChecked = 'self_service (own request)';
+        $intent = $parsed['data']['request_type'];
 
-        if (! $employee) {
-            return [
-                'status' => 'allowed',
-                'intent' => 'staff_leave_application',
-                'rbac_scope_checked' => $scopeChecked,
-                'rbac_allowed' => true,
-                'fuzzy' => null,
-                'message' => 'Your user account is not linked to an employee profile in MySQL yet. Please ask HR Admin to link your employee record.',
-                'table' => null,
-                'citations' => [],
-                'action_request_id' => null,
-            ];
+        if ($parsed['missing']) {
+            return $this->plainReply($intent, $scopeChecked, $parsed['missing']);
         }
 
-        $leaveDate = $this->resolveTargetDateFromPrompt($normalized);
-        if (! $leaveDate) {
-            return [
-                'status' => 'allowed',
-                'intent' => 'staff_leave_application',
-                'rbac_scope_checked' => $scopeChecked,
-                'rbac_allowed' => true,
-                'fuzzy' => $this->fuzzy->evaluate(0.50, 20, 20, 90),
-                'message' => 'Please include the exact date for your leave application, for example: "I want to apply annual leave on 18 December due to family matters".',
-                'table' => null,
-                'citations' => ['POL-AL-01 (Annual & Medical Leave Policy)'],
-                'action_request_id' => null,
-            ];
+        try {
+            $staffRequest = $this->staffRequests->submit($user, $parsed['data'], 'ai_chat', $prompt);
+        } catch (ValidationException $e) {
+            return $this->plainReply($intent, $scopeChecked, 'This request was not submitted. '.implode(' ', $e->validator->errors()->all()));
         }
-
-        $leaveType = $this->detectLeaveType($normalized);
-        $reason = $this->extractLeaveReason($prompt);
-
-        $result = $this->leaveWorkflow->submitLeaveApplication(
-            $user,
-            $employee,
-            $leaveDate,
-            $leaveType,
-            $reason,
-            $prompt
-        );
-
-        $lr = $result['leave_request'];
-        $email = $result['email_log'];
-        $a = $result['assessment'];
-        $fuzzy = $result['fuzzy'];
-
-        $emailStatusLabel = $email->delivery_status === 'sent'
-            ? "Sent live via Gmail SMTP → {$email->recipient_email}"
-            : "Logged in Email Outbox → {$email->recipient_email} (add MAIL_PASSWORD in .env for live Gmail)";
 
         return [
-            'status' => 'leave_submitted',
-            'intent' => 'staff_leave_application',
-            'rbac_scope_checked' => $scopeChecked,
-            'rbac_allowed' => true,
-            'fuzzy' => $fuzzy,
-            'message' => "Leave Application #LR-{$lr->id} Submitted & Dispatched to HR!\n"
-                ."ALORA has pre-screened your request against your leave balance, attendance anomaly history, and {$employee->department->name} shift coverage, generated a formal HR email to {$email->recipient_email}, and popped a live notification in the HR Admin dashboard for review.",
+            ...$this->plainReply($intent, $scopeChecked, "{$staffRequest->typeLabel()} {$staffRequest->reference()} submitted. Status: {$staffRequest->statusLabel()}."),
+            'status' => 'request_submitted',
             'table' => [
-                'headers' => ['Workflow Check', 'Live MySQL Result'],
+                'headers' => ['Check', 'Result'],
                 'rows' => [
-                    ['Applicant & Dept', "{$employee->full_name} ({$employee->employee_code} · {$employee->department->name})"],
-                    ['Leave Type & Date', "{$a['leave_label']} · {$leaveDate->format('D, d M Y')}"],
-                    ['Reason', $reason],
-                    ['Balance Check', "{$a['balance_before']} day(s) remaining (".($a['sufficient_balance'] ? 'Sufficient' : 'Insufficient').')'],
-                    ['Attendance Anomaly Check', $a['anomaly_summary']],
-                    ['Shift Coverage Check', $a['coverage_summary']],
-                    ['AI Recommendation', $a['ai_recommendation']],
-                    ['Formal Email Dispatch', $emailStatusLabel],
-                    ['HR Dashboard Notification', 'Popped live unread alert for HR Admin & Manager'],
+                    ['Date', $staffRequest->periodLabel()],
+                    ['Reason', $staffRequest->reason],
+                    ...array_map(fn (array $check) => [$check['label'], $check['value']], $staffRequest->checks ?? []),
                 ],
             ],
-            'citations' => ['POL-AL-01 (Annual & Medical Leave Policy)', 'POL-ATT-02 (Attendance & Lateness Protocol)'],
-            'action_request_id' => null,
-            'leave_request_id' => $lr->id,
-            'email_log_id' => $email->id,
+            'staff_request_id' => $staffRequest->id,
         ];
     }
 
-    private function extractLeaveReason(string $prompt): string
+    /**
+     * @return array<string, mixed>
+     */
+    private function plainReply(string $intent, string $scopeChecked, string $message): array
     {
-        if (preg_match('/(?:due to|because of|because|for|reason[:\s]*|sebab|kerana)\s+(.+)$/i', trim($prompt), $m)) {
-            $cleaned = trim($m[1], " \t\n\r\0\x0B.,!?");
-            if ($cleaned !== '' && ! preg_match('/^(annual|medical|sick)\s+leave$/i', $cleaned)) {
-                return ucfirst($cleaned);
-            }
+        return [
+            'status' => 'allowed',
+            'intent' => $intent,
+            'rbac_scope_checked' => $scopeChecked,
+            'rbac_allowed' => true,
+            'fuzzy' => null,
+            'message' => $message,
+            'table' => null,
+            'citations' => [],
+            'action_request_id' => null,
+        ];
+    }
+
+    /**
+     * Nobody records or cancels their own leave directly, and a Manager only handles their own team.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function blockOutsideOwnTeam(User $user, Employee $employee, string $prompt, string $intent, string $scopeChecked): ?array
+    {
+        $isSelf = $employee->user_id === $user->id;
+
+        if (! $isSelf && ($user->isHrAdmin() || $employee->department->manager_user_id === $user->id)) {
+            return null;
         }
 
-        return 'Personal / Family matters (submitted via ALORA Chatbot)';
+        $message = $isSelf
+            ? 'You cannot record or cancel your own leave directly. Please submit a request so that another approver can decide.'
+            : "Access Denied: {$employee->full_name} is not in your team.";
+
+        AuditLog::create([
+            'user_id' => $user->id,
+            'event_type' => 'rbac_blocked',
+            'user_role' => $user->role,
+            'intent' => $intent,
+            'rbac_scope_checked' => $scopeChecked,
+            'status' => 'blocked',
+            'prompt_text' => $prompt,
+            'details' => $message,
+        ]);
+
+        return [...$this->plainReply($intent, $scopeChecked, $message), 'status' => 'rbac_blocked', 'rbac_allowed' => false];
+    }
+
+    /**
+     * Alternate morning and afternoon for everyone in the department who is not on leave that day.
+     * Manual shifts, swapped shifts and rest days stay as they are.
+     *
+     * @return Collection<int, Shift>
+     */
+    private function assignDayShifts(Department $department, string $date, User $user, int $offset = 0): Collection
+    {
+        $onLeaveIds = AttendanceLog::whereDate('attendance_date', $date)->where('status', 'on_leave')->pluck('employee_id');
+        $existing = Shift::where('department_id', $department->id)->whereDate('shift_date', $date)->get()->keyBy('employee_id');
+        $team = Employee::where('department_id', $department->id)
+            ->where('employment_status', '!=', 'inactive')
+            ->whereNotIn('id', $onLeaveIds)
+            ->orderBy('employee_code')
+            ->get();
+
+        return $team->values()->map(function (Employee $employee, int $index) use ($department, $date, $user, $offset, $existing): Shift {
+            $shift = $existing->get($employee->id) ?? new Shift(['employee_id' => $employee->id, 'shift_date' => $date]);
+            $keep = $shift->exists
+                && $shift->status !== 'cancelled'
+                && (! $shift->auto_generated || $shift->is_rest_day || $shift->status !== 'scheduled');
+
+            if (! $keep) {
+                $isMorning = ($index + $offset) % 2 === 0;
+                $shift->fill([
+                    'department_id' => $department->id,
+                    'shift_type' => $isMorning ? 'morning' : 'afternoon',
+                    'start_time' => $isMorning ? '08:00:00' : '13:00:00',
+                    'end_time' => $isMorning ? '17:00:00' : '22:00:00',
+                    'break_minutes' => 60,
+                    'is_rest_day' => false,
+                    'status' => 'scheduled',
+                    'created_by_user_id' => $user->id,
+                    'auto_generated' => true,
+                ])->save();
+            }
+
+            return $shift->setRelation('employee', $employee);
+        })->reject(fn (Shift $shift) => $shift->is_rest_day)->values();
+    }
+
+    /**
+     * Leave approved through a request keeps its reference in the attendance remark.
+     * Once every day of it has been cancelled, the request itself is cancelled too.
+     */
+    private function closeFullyCancelledRequest(string $remarks): void
+    {
+        if (! preg_match('/#SR-(\d+)\)/', $remarks, $match)
+            || AttendanceLog::where('status', 'on_leave')->where('remarks', $remarks)->exists()) {
+            return;
+        }
+
+        StaffRequest::whereKey((int) $match[1])
+            ->where('status', StaffRequest::APPROVED)
+            ->update(['status' => StaffRequest::CANCELLED]);
     }
 
     private function isLeaveAndReschedulePrompt(string $normalized): bool
@@ -1328,7 +1277,7 @@ class AloraAgentService
         }
 
         // Pure pre-SQL routing: route to leave handler if reschedule keyword or explicit date is present
-        return $this->resolveTargetDateFromPrompt($normalized) !== null;
+        return $this->requestParser->dates($normalized) !== [];
     }
 
     private function detectLeaveType(string $normalized): string
@@ -1338,109 +1287,6 @@ class AloraAgentService
         }
 
         return 'annual';
-    }
-
-    private function resolveEmployeeFromPrompt(string $normalized): ?Employee
-    {
-        $employees = Employee::with('department')->orderBy('employee_code')->get();
-
-        // Pass 1: exact full name or employee code
-        foreach ($employees as $emp) {
-            if (str_contains($normalized, strtolower($emp->full_name))
-                || str_contains($normalized, strtolower($emp->employee_code))) {
-                return $emp;
-            }
-        }
-
-        // Pass 2: multi-word name chunk or distinctive token (skip generic Malay honorifics/patronymics)
-        $ignoreTokens = ['bin', 'binti', 'encik', 'puan', 'en', 'pn', 'dr', 'a/l', 'a/p'];
-
-        foreach ($employees as $emp) {
-            $parts = array_values(array_filter(
-                preg_split('/\s+/', strtolower($emp->full_name)) ?: [],
-                fn (string $p) => strlen($p) >= 3 && ! in_array($p, $ignoreTokens, true)
-            ));
-
-            // Check any consecutive 2-word phrase first (e.g. "tan wei", "wei ming")
-            for ($i = 0; $i < count($parts) - 1; $i++) {
-                $pair = $parts[$i].' '.$parts[$i + 1];
-                if (str_contains($normalized, $pair)) {
-                    return $emp;
-                }
-            }
-        }
-
-        foreach ($employees as $emp) {
-            $parts = array_values(array_filter(
-                preg_split('/\s+/', strtolower($emp->full_name)) ?: [],
-                fn (string $p) => strlen($p) >= 4 && ! in_array($p, $ignoreTokens, true)
-            ));
-
-            foreach ($parts as $token) {
-                if (preg_match('/\b'.preg_quote($token, '/').'\b/', $normalized) === 1) {
-                    return $emp;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    private function resolveTargetDateFromPrompt(string $normalized): ?Carbon
-    {
-        // Map Bahasa Melayu month names to English for Carbon parsing
-        $cleaned = str_replace(
-            ['januari', 'februari', 'mac', 'mei', 'jun', 'julai', 'ogos', 'oktober', 'disember'],
-            ['january', 'february', 'march', 'may', 'june', 'july', 'august', 'october', 'december'],
-            $normalized
-        );
-
-        $currentYear = Carbon::now()->year;
-        $monthsPattern = 'january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec';
-
-        // 1. ISO YYYY-MM-DD
-        if (preg_match('/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/', $cleaned, $m)) {
-            try {
-                return Carbon::createFromDate((int) $m[1], (int) $m[2], (int) $m[3])->startOfDay();
-            } catch (\Throwable) {
-            }
-        }
-
-        // 2. DD Month [YYYY] (e.g. "18 december", "18th dec 2026")
-        if (preg_match('/\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?('.$monthsPattern.')(?:\s+(20\d{2}))?\b/', $cleaned, $m)) {
-            $year = ! empty($m[3]) ? (int) $m[3] : $currentYear;
-            try {
-                return Carbon::parse("{$m[1]} {$m[2]} {$year}")->startOfDay();
-            } catch (\Throwable) {
-            }
-        }
-
-        // 3. Month DD [YYYY] (e.g. "december 18", "dec 18th 2026")
-        if (preg_match('/\b('.$monthsPattern.')\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(20\d{2}))?\b/', $cleaned, $m)) {
-            $year = ! empty($m[3]) ? (int) $m[3] : $currentYear;
-            try {
-                return Carbon::parse("{$m[2]} {$m[1]} {$year}")->startOfDay();
-            } catch (\Throwable) {
-            }
-        }
-
-        // 4. DD/MM/YYYY or DD-MM-YYYY
-        if (preg_match('/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](20\d{2})\b/', $cleaned, $m)) {
-            try {
-                return Carbon::createFromDate((int) $m[3], (int) $m[2], (int) $m[1])->startOfDay();
-            } catch (\Throwable) {
-            }
-        }
-
-        // 5. Relative keywords
-        if ($this->matchesAny($cleaned, ['tomorrow', 'esok'])) {
-            return Carbon::tomorrow();
-        }
-        if ($this->matchesAny($cleaned, ['today', 'hari ini'])) {
-            return Carbon::today();
-        }
-
-        return null;
     }
 
     private function resolveDepartment(string $normalized): ?Department

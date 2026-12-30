@@ -78,6 +78,14 @@
                            class="w-full rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3.5 py-2.5 text-[14px] tabular-nums focus:border-[#14140f] focus:outline-none">
                     @error('allowance_rm') <p class="mt-1 text-[12px] text-[#14140f] font-medium">{{ $message }}</p> @enderror
                 </div>
+
+                <div class="sm:col-span-2">
+                    <input type="hidden" name="ot_eligible" value="0">
+                    <label class="flex items-center gap-2.5 text-[14px] cursor-pointer">
+                        <input type="checkbox" name="ot_eligible" value="1" @checked(old('ot_eligible', $employee->ot_eligible)) class="w-4 h-4">
+                        Eligible for overtime pay
+                    </label>
+                </div>
             @else
                 <div class="sm:col-span-2 rounded-[18px] bg-[#14140f] text-[#f5f5eb] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
                     <div class="space-y-0.5">

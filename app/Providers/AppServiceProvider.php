@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\AppNotification;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
@@ -28,20 +29,11 @@ class AppServiceProvider extends ServiceProvider
             URL::forceScheme('https');
         }
 
-        // Auto-migrate & seed once on fresh serverless MySQL deployments (e.g. Wasmer Edge)
+        // Wasmer Edge has no deploy hook, so the first request after a deployment migrates the database
         if (filter_var(env('AUTO_MIGRATE_ON_EMPTY', false), FILTER_VALIDATE_BOOLEAN)
             && ! $this->app->runningInConsole()
-            && ! file_exists('/tmp/alora-db-seeded.flag')
         ) {
-            try {
-                if (! Schema::hasTable('users')) {
-                    Artisan::call('migrate', ['--force' => true]);
-                    Artisan::call('db:seed', ['--force' => true]);
-                }
-                @file_put_contents('/tmp/alora-db-seeded.flag', (string) time());
-            } catch (\Throwable $e) {
-                // Let Laravel handle DB connectivity errors cleanly without swallowing them
-            }
+            $this->migrateDeployedDatabase();
         }
 
         // Share live in-app notifications with the main layout navbar & pop-up toast
@@ -82,5 +74,40 @@ class AppServiceProvider extends ServiceProvider
                 ]);
             }
         });
+    }
+
+    /**
+     * Runs pending migrations once per instance. The MySQL lock stops two instances from migrating together.
+     */
+    private function migrateDeployedDatabase(): void
+    {
+        $files = array_map('basename', glob(database_path('migrations/*.php')) ?: []);
+        $flag = '/tmp/alora-db-'.md5(implode('|', $files)).'.flag';
+
+        if (file_exists($flag)) {
+            return;
+        }
+
+        try {
+            $isEmpty = ! Schema::hasTable('users');
+            $isPending = $isEmpty || DB::table('migrations')->count() < count($files);
+
+            if ($isPending && DB::scalar("SELECT GET_LOCK('alora-migrate', 30)")) {
+                try {
+                    $isEmpty = ! Schema::hasTable('users');
+                    Artisan::call('migrate', ['--force' => true]);
+
+                    if ($isEmpty) {
+                        Artisan::call('db:seed', ['--force' => true]);
+                    }
+                } finally {
+                    DB::scalar("SELECT RELEASE_LOCK('alora-migrate')");
+                }
+            }
+
+            @file_put_contents($flag, (string) time());
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 }

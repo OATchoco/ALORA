@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -15,6 +16,7 @@ class Shift extends Model
         'start_time',
         'end_time',
         'break_minutes',
+        'is_rest_day',
         'status',
         'created_by_user_id',
         'auto_generated',
@@ -25,8 +27,28 @@ class Shift extends Model
         return [
             'shift_date' => 'date',
             'break_minutes' => 'integer',
+            'is_rest_day' => 'boolean',
             'auto_generated' => 'boolean',
         ];
+    }
+
+    /**
+     * Working hours without the break. A rostered rest day has none.
+     */
+    public function netHours(): float
+    {
+        if ($this->is_rest_day) {
+            return 0.0;
+        }
+
+        $start = Carbon::parse($this->start_time);
+        $end = Carbon::parse($this->end_time);
+
+        if ($end->lte($start)) {
+            $end->addDay();
+        }
+
+        return round(max(0, $start->diffInMinutes($end) - $this->break_minutes) / 60, 1);
     }
 
     public function employee(): BelongsTo

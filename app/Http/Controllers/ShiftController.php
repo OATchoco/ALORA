@@ -90,8 +90,8 @@ class ShiftController extends Controller
 
         foreach ($weekShifts as $s) {
             $dKey = $s->shift_date->toDateString();
-            $hours = $this->calculateShiftHours($s->start_time, $s->end_time, (int) $s->break_minutes);
-            $label = $this->formatCompactRange($s->start_time, $s->end_time);
+            $hours = $s->netHours();
+            $label = $s->is_rest_day ? 'Rest' : $this->formatCompactRange($s->start_time, $s->end_time);
 
             $shiftGrid[$s->employee_id][$dKey] = [
                 'shift' => $s,
@@ -102,7 +102,7 @@ class ShiftController extends Controller
             $employeeHours[$s->employee_id] = ($employeeHours[$s->employee_id] ?? 0.0) + $hours;
             if (isset($dailyTotalHours[$dKey])) {
                 $dailyTotalHours[$dKey] += $hours;
-                $dailyHeadcount[$dKey] += 1;
+                $dailyHeadcount[$dKey] += $s->is_rest_day ? 0 : 1;
             }
         }
 
@@ -175,18 +175,6 @@ class ShiftController extends Controller
         ]);
     }
 
-    private function calculateShiftHours(string $startTime, string $endTime, int $breakMinutes): float
-    {
-        $start = Carbon::createFromFormat('H:i:s', strlen($startTime) === 5 ? $startTime.':00' : $startTime);
-        $end = Carbon::createFromFormat('H:i:s', strlen($endTime) === 5 ? $endTime.':00' : $endTime);
-        if ($end->lte($start)) {
-            $end->addDay();
-        }
-        $netMinutes = max(0, $start->diffInMinutes($end) - $breakMinutes);
-
-        return round($netMinutes / 60, 1);
-    }
-
     private function formatCompactRange(string $startTime, string $endTime): string
     {
         $fmt = static function (string $t): string {
@@ -224,7 +212,8 @@ class ShiftController extends Controller
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i'],
             'break_minutes' => ['required', 'integer', 'min:0', 'max:120'],
-            'status' => ['required', Rule::in(['scheduled', 'completed', 'cancelled'])],
+            'status' => ['required', Rule::in(['scheduled', 'swapped', 'completed', 'cancelled'])],
+            'is_rest_day' => ['sometimes', 'boolean'],
         ]);
 
         $employee = Employee::findOrFail($validated['employee_id']);
@@ -270,7 +259,8 @@ class ShiftController extends Controller
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i'],
             'break_minutes' => ['required', 'integer', 'min:0', 'max:120'],
-            'status' => ['required', Rule::in(['scheduled', 'completed', 'cancelled'])],
+            'status' => ['required', Rule::in(['scheduled', 'swapped', 'completed', 'cancelled'])],
+            'is_rest_day' => ['sometimes', 'boolean'],
         ]);
 
         $employee = Employee::findOrFail($validated['employee_id']);

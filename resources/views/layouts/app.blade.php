@@ -122,7 +122,8 @@
 
             <!-- Primary Ghost Text Nav Links -->
             @php
-                $isCrudRoute = request()->routeIs('employees.*', 'policies.*', 'shifts.*', 'attendance.*', 'departments.*', 'leave-requests.*', 'emails.*');
+                $activeDemo = $user->email === 'admin2@alora.demo' ? 'hr_admin_peer' : $user->role;
+                $isCrudRoute = request()->routeIs('employees.*', 'policies.*', 'shifts.*', 'attendance.*', 'departments.*', 'requests.*', 'emails.*');
                 $hrRecordsHome = ($user->isManager() || $user->isHrAdmin()) ? route('employees.index') : route('shifts.index');
             @endphp
             <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-6">
@@ -199,7 +200,7 @@
                         @endforelse
                     </div>
                     <div class="px-4 py-2.5 bg-[#f5f5eb] border-t border-[#d2d2c8] flex items-center justify-between text-[12px]">
-                        <a href="{{ route('leave-requests.index') }}" class="font-medium text-[#14140f] border-b border-[#14140f]">Leave Requests</a>
+                        <a href="{{ route('requests.index') }}" class="font-medium text-[#14140f] border-b border-[#14140f]">Requests</a>
                         @if($user->isManager() || $user->isHrAdmin())
                             <a href="{{ route('emails.index') }}" class="font-medium text-[#14140f] border-b border-[#14140f]">Email Outbox</a>
                         @endif
@@ -209,12 +210,12 @@
 
             <!-- Quick Demo Role Switcher Pills -->
             <div class="hidden sm:flex items-center bg-[#f5f5eb] p-1 rounded-full border border-[#d2d2c8]" role="group" aria-label="Quick demo role switch">
-                @foreach(['staff' => 'Staff', 'manager' => 'Manager', 'hr_admin' => 'HR Admin'] as $rKey => $rLabel)
+                @foreach(['staff' => 'Staff', 'manager' => 'Manager', 'hr_admin' => 'HR Admin', 'hr_admin_peer' => 'HR Admin 2'] as $rKey => $rLabel)
                     <form method="POST" action="{{ route('role.switch') }}">
                         @csrf
                         <input type="hidden" name="role" value="{{ $rKey }}">
                         <button type="submit"
-                                class="px-3 py-1 rounded-full text-[12px] font-medium whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ $user->role === $rKey ? 'bg-[#beff50] text-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
+                                class="px-3 py-1 rounded-full text-[12px] font-medium whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ $activeDemo === $rKey ? 'bg-[#beff50] text-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
                             {{ $rLabel }}
                         </button>
                     </form>
@@ -251,11 +252,11 @@
             @endif
         </nav>
         <div class="pt-3 border-t border-[#d2d2c8] flex flex-wrap gap-2">
-            @foreach(['staff' => 'Staff', 'manager' => 'Manager', 'hr_admin' => 'HR Admin'] as $rKey => $rLabel)
+            @foreach(['staff' => 'Staff', 'manager' => 'Manager', 'hr_admin' => 'HR Admin', 'hr_admin_peer' => 'HR Admin 2'] as $rKey => $rLabel)
                 <form method="POST" action="{{ route('role.switch') }}">
                     @csrf
                     <input type="hidden" name="role" value="{{ $rKey }}">
-                    <button type="submit" class="px-3.5 py-1.5 rounded-full text-[12px] font-medium {{ $user->role === $rKey ? 'bg-[#beff50] text-[#14140f]' : 'bg-[#ffffff] text-[#6e6e64] border border-[#d2d2c8]' }}">
+                    <button type="submit" class="px-3.5 py-1.5 rounded-full text-[12px] font-medium {{ $activeDemo === $rKey ? 'bg-[#beff50] text-[#14140f]' : 'bg-[#ffffff] text-[#6e6e64] border border-[#d2d2c8]' }}">
                         {{ $rLabel }}
                     </button>
                 </form>

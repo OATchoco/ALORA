@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\EmailLog;
-use App\Services\LeaveWorkflowService;
+use App\Services\WorkflowMailService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -12,7 +12,7 @@ class EmailLogController extends Controller
 {
     public function index(): View
     {
-        $emails = EmailLog::with(['leaveRequest.employee', 'actionRequest'])
+        $emails = EmailLog::with(['staffRequest.employee', 'actionRequest'])
             ->latest()
             ->paginate(12);
 
@@ -29,18 +29,18 @@ class EmailLogController extends Controller
 
     public function show(EmailLog $emailLog): View
     {
-        $emailLog->load(['leaveRequest.employee.department', 'actionRequest']);
+        $emailLog->load(['staffRequest.employee.department', 'actionRequest']);
 
         return view('emails.show', [
             'emailLog' => $emailLog,
         ]);
     }
 
-    public function resend(Request $request, EmailLog $emailLog, LeaveWorkflowService $workflow): RedirectResponse
+    public function resend(Request $request, EmailLog $emailLog, WorkflowMailService $mailer): RedirectResponse
     {
         abort_unless($request->user()->isHrAdmin(), 403, 'Only HR Admin can resend workflow emails.');
 
-        $updated = $workflow->resendEmailLog($emailLog);
+        $updated = $mailer->resendEmailLog($emailLog);
 
         if ($updated->delivery_status === 'sent') {
             return back()->with('status', "Email #{$updated->id} successfully sent to {$updated->recipient_email} via Gmail SMTP!");

@@ -14,11 +14,24 @@ class ChatController extends Controller
     {
         $history = $request->session()->get('chat_history', []);
 
+        $leaveDate = today()->addWeek()->nextWeekday()->format('j F Y');
         $quickPrompts = [
             [
-                'label' => 'Apply Leave via Chatbot (Email + HR Pop-up)',
-                'prompt' => 'I want to apply annual leave on 18 December due to family matters',
-                'badge' => 'All Roles · Email + HR',
+                'label' => 'Apply Leave',
+                'prompt' => "I want to apply annual leave on {$leaveDate} due to family matters",
+                'badge' => 'All Roles',
+                'color' => 'emerald',
+            ],
+            [
+                'label' => 'Claim Overtime',
+                'prompt' => 'I want to claim 2 hours overtime for yesterday because of stock count',
+                'badge' => 'All Roles',
+                'color' => 'emerald',
+            ],
+            [
+                'label' => 'Swap Shift',
+                'prompt' => "Swap my shift on {$leaveDate} with Tan Wei Ming",
+                'badge' => 'All Roles',
                 'color' => 'emerald',
             ],
             [
@@ -40,14 +53,14 @@ class ChatController extends Controller
                 'color' => 'emerald',
             ],
             [
-                'label' => '18 Dec Leave + Reschedule (Tier 1 Auto)',
-                'prompt' => 'On 18 December Tan Wei Ming will take an annual leave, redo the scheduling for that day',
+                'label' => 'Record Leave + Reschedule (Tier 1 Auto)',
+                'prompt' => "On {$leaveDate} Tan Wei Ming will take an annual leave, redo the scheduling for that day",
                 'badge' => 'Tier 1 Auto',
                 'color' => 'emerald',
             ],
             [
-                'label' => 'Cancel 18 Dec Leave + Refund (Tier 1 Auto)',
-                'prompt' => 'Cancel the leave for Tan Wei Ming on 18 December and reschedule the shift',
+                'label' => 'Cancel Leave + Refund (Tier 1 Auto)',
+                'prompt' => "Cancel the leave for Tan Wei Ming on {$leaveDate} and reschedule the shift",
                 'badge' => 'Tier 1 Auto',
                 'color' => 'emerald',
             ],

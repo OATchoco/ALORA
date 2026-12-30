@@ -43,8 +43,8 @@
         <div class="rounded-[14px] bg-[#ffffff] p-4">
             <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Linked Record</div>
             <div class="font-medium text-[#14140f] mt-1">
-                @if($emailLog->leaveRequest)
-                    <a href="{{ route('leave-requests.show', $emailLog->leaveRequest) }}" class="border-b border-[#14140f]">Leave Request #LR-{{ $emailLog->leave_request_id }}</a>
+                @if($emailLog->staffRequest)
+                    <a href="{{ route('requests.show', $emailLog->staffRequest) }}" class="border-b border-[#14140f]">Request {{ $emailLog->staffRequest->reference() }}</a>
                 @elseif($emailLog->actionRequest)
                     <a href="{{ route('actions.show', $emailLog->actionRequest) }}" class="border-b border-[#14140f]">Action #{{ $emailLog->action_request_id }}</a>
                 @else

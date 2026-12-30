@@ -6,6 +6,7 @@ use App\Mail\AloraWorkflowMail;
 use App\Models\ActionRequest;
 use App\Models\EmailLog;
 use App\Models\User;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 class WorkflowMailService
@@ -97,6 +98,7 @@ class WorkflowMailService
                 'error_message' => null,
             ]);
         } catch (\Throwable $e) {
+            Log::warning('Email was not sent.', ['exception' => $e::class, 'password_length' => mb_strlen((string) config('mail.mailers.smtp.password'))]);
             $emailLog->update([
                 'delivery_status' => 'failed',
                 'error_message' => mb_substr($e->getMessage(), 0, 500),
@@ -137,6 +139,7 @@ class WorkflowMailService
                 'error_message' => null,
             ]);
         } catch (\Throwable $e) {
+            Log::warning('Email was not sent.', ['exception' => $e::class, 'password_length' => mb_strlen((string) config('mail.mailers.smtp.password'))]);
             $emailLog->update([
                 'delivery_status' => 'failed',
                 'error_message' => mb_substr($e->getMessage(), 0, 500),

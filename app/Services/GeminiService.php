@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\PolicyDocument;
 use Carbon\Carbon;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -148,18 +149,21 @@ class GeminiService
             return null;
         }
 
+        $payload = [
+            'system_instruction' => $instruction,
+            'input' => $input,
+            'store' => false,
+            'response_format' => ['type' => 'text', 'mime_type' => 'application/json', 'schema' => $schema],
+            'generation_config' => ['thinking_level' => 'low'],
+        ];
+
         try {
-            $response = Http::withHeaders(['x-goog-api-key' => config('services.gemini.key')])
-                ->connectTimeout(4)
-                ->timeout(8)
-                ->post(self::ENDPOINT, [
-                    'model' => config('services.gemini.model'),
-                    'system_instruction' => $instruction,
-                    'input' => $input,
-                    'store' => false,
-                    'response_format' => ['type' => 'text', 'mime_type' => 'application/json', 'schema' => $schema],
-                    'generation_config' => ['thinking_level' => 'low'],
-                ]);
+            $response = $this->request(config('services.gemini.model'), $payload);
+
+            // Busy or out of quota: these limits are per model, so another model may still answer
+            if (in_array($response->status(), [429, 503], true)) {
+                $response = $this->request(config('services.gemini.backup_model'), $payload);
+            }
         } catch (\Throwable $e) {
             $this->hasFailed = true;
             Log::warning('Gemini is unreachable.', ['exception' => $e::class]);
@@ -189,6 +193,17 @@ class GeminiService
         }
 
         return $decoded;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function request(string $model, array $payload): Response
+    {
+        return Http::withHeaders(['x-goog-api-key' => config('services.gemini.key')])
+            ->connectTimeout(4)
+            ->timeout(8)
+            ->post(self::ENDPOINT, ['model' => $model] + $payload);
     }
 
     /**

@@ -31,6 +31,7 @@ return [
     'gemini' => [
         'key' => env('GEMINI_API_KEY'),
         'model' => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
+        'backup_model' => env('GEMINI_BACKUP_MODEL', 'gemini-3.1-flash-lite'),
     ],
 
     'telegram' => [

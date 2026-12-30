@@ -62,7 +62,20 @@ class NetcentricTest extends TestCase
             ->assertJsonPath('response.status', 'request_submitted')
             ->assertJsonPath('response.understood_by', 'Built-in rules');
         $this->chat($this->staff, 'What is the annual leave policy?')->assertJsonPath('response.status', 'allowed');
-        Http::assertSentCount(2);
+        // Each message tries the model and its backup once, then stops
+        Http::assertSentCount(4);
+    }
+
+    public function test_the_backup_model_answers_when_the_first_is_busy(): void
+    {
+        config(['services.gemini.key' => 'test-key']);
+        Http::fake(['generativelanguage.googleapis.com/*' => Http::sequence()
+            ->push(['error' => ['message' => 'high demand']], 503)
+            ->push(['steps' => [['type' => 'model_output', 'content' => [['type' => 'text', 'text' => json_encode($this->fields(['intent' => 'other']))]]]]])]);
+
+        $this->chat($this->staff, 'hai')->assertJsonPath('response.understood_by', 'Gemini');
+
+        Http::assertSent(fn (Request $sent) => $sent['model'] === config('services.gemini.backup_model'));
     }
 
     public function test_policy_answers_use_only_permitted_policies(): void

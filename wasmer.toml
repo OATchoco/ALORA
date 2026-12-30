@@ -1,6 +1,6 @@
 [package]
 name = "afiqazman48/alora"
-version = "0.2.0"
+version = "0.2.1"
 description = "ALORA — AI-Powered HR Agent System with Mamdani Fuzzy Logic Autonomy & Pre-Retrieval RBAC-RAG"
 
 [dependencies]

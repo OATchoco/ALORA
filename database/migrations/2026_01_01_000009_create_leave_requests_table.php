@@ -8,6 +8,11 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Some databases got this table from the SQL dump, without a migration record
+        if (Schema::hasTable('leave_requests')) {
+            return;
+        }
+
         Schema::create('leave_requests', function (Blueprint $table) {
             $table->engine = 'InnoDB';
             $table->id();

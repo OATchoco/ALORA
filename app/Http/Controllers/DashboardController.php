@@ -6,12 +6,12 @@ use App\Models\ActionRequest;
 use App\Models\AttendanceLog;
 use App\Models\AuditLog;
 use App\Models\Employee;
-use App\Models\PayrollDraft;
 use App\Models\PolicyDocument;
 use App\Models\Shift;
 use App\Models\StaffRequest;
 use App\Models\User;
 use App\Services\DailyAttendanceSimulationService;
+use App\Services\PayrollService;
 use App\Services\WorkflowMailService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -160,8 +160,10 @@ class DashboardController extends Controller
         $earnedBase = round($dailyBaseRate * $effectiveWorkedDays, 2);
         $earnedAllowance = $totalWorkdaysMonth > 0 ? round(($allowance / $totalWorkdaysMonth) * $effectiveWorkedDays, 2) : 0.0;
         $earnedGross = round($earnedBase + $earnedAllowance, 2);
-        $estimatedEpf = round($earnedBase * 0.11, 2);
-        $estimatedSocso = $totalWorkdaysMonth > 0 ? round((19.75 / $totalWorkdaysMonth) * $effectiveWorkedDays, 2) : 0.0;
+        $contributions = $employee ? app(PayrollService::class)->monthlyContributions($employee, $monthStart) : null;
+        $earnedShare = $totalWorkdaysMonth > 0 ? $effectiveWorkedDays / $totalWorkdaysMonth : 0;
+        $estimatedEpf = round(($contributions['epf'] ?? 0) * $earnedShare, 2);
+        $estimatedSocso = round((($contributions['socso'] ?? 0) + ($contributions['eis'] ?? 0)) * $earnedShare, 2);
         $earnedNet = round(max(0, $earnedGross - $estimatedEpf - $estimatedSocso), 2);
         $progressPct = $totalWorkdaysMonth > 0 ? round(($effectiveWorkedDays / $totalWorkdaysMonth) * 100, 1) : 0.0;
 
@@ -225,7 +227,7 @@ class DashboardController extends Controller
         ]);
     }
 
-    public function approve(Request $request, ActionRequest $actionRequest, WorkflowMailService $mailer): RedirectResponse
+    public function approve(Request $request, ActionRequest $actionRequest, WorkflowMailService $mailer, PayrollService $payroll): RedirectResponse
     {
         $user = $request->user();
 
@@ -257,7 +259,7 @@ class DashboardController extends Controller
 
         $comment = $validated['review_comment'] ?: 'Approved and committed via HITL Dashboard.';
 
-        DB::transaction(function () use ($user, $actionRequest, $comment): void {
+        DB::transaction(function () use ($user, $actionRequest, $comment, $payroll): void {
             $actionRequest->update([
                 'status' => 'approved',
                 'reviewed_by_user_id' => $user->id,
@@ -266,11 +268,7 @@ class DashboardController extends Controller
             ]);
 
             if ($actionRequest->action_type === 'payroll_draft') {
-                PayrollDraft::where('action_request_id', $actionRequest->id)->update([
-                    'status' => 'approved_ready',
-                    'reviewed_by_user_id' => $user->id,
-                    'reviewed_at' => now(),
-                ]);
+                $payroll->approve($actionRequest, $user);
             }
 
             AuditLog::create([
@@ -298,7 +296,7 @@ class DashboardController extends Controller
         return back()->with('status', "Action #{$actionRequest->id} approved & committed successfully.{$mailNote}");
     }
 
-    public function reject(Request $request, ActionRequest $actionRequest): RedirectResponse
+    public function reject(Request $request, ActionRequest $actionRequest, PayrollService $payroll): RedirectResponse
     {
         $user = $request->user();
 
@@ -314,7 +312,7 @@ class DashboardController extends Controller
             'review_comment' => ['required', 'string', 'min:3', 'max:500'],
         ]);
 
-        DB::transaction(function () use ($user, $actionRequest, $validated): void {
+        DB::transaction(function () use ($user, $actionRequest, $validated, $payroll): void {
             $actionRequest->update([
                 'status' => 'rejected',
                 'reviewed_by_user_id' => $user->id,
@@ -323,11 +321,7 @@ class DashboardController extends Controller
             ]);
 
             if ($actionRequest->action_type === 'payroll_draft') {
-                PayrollDraft::where('action_request_id', $actionRequest->id)->update([
-                    'status' => 'rejected',
-                    'reviewed_by_user_id' => $user->id,
-                    'reviewed_at' => now(),
-                ]);
+                $payroll->reject($actionRequest, $user);
             }
 
             AuditLog::create([

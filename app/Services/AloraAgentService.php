@@ -7,12 +7,12 @@ use App\Models\AttendanceLog;
 use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Employee;
-use App\Models\PayrollDraft;
 use App\Models\PolicyDocument;
 use App\Models\Shift;
 use App\Models\StaffRequest;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -24,7 +24,8 @@ class AloraAgentService
         private readonly DailyAttendanceSimulationService $attendanceSim,
         private readonly StaffRequestService $staffRequests,
         private readonly StaffRequestPromptParser $requestParser,
-        private readonly GeminiService $gemini
+        private readonly GeminiService $gemini,
+        private readonly PayrollService $payroll
     ) {}
 
     /**
@@ -931,98 +932,38 @@ class AloraAgentService
 
         // High impact, high sensitivity, low reversibility -> Tier 3 (60-100)
         $fuzzy = $this->fuzzy->evaluate(0.92, 92, 95, 15);
-        $payPeriod = Carbon::now()->format('Y-m');
-        $employees = Employee::with('department')->orderBy('employee_code')->get();
+        $month = $this->payrollMonth($prompt);
 
-        $previewRows = [];
-        $totalNet = 0.0;
+        if ($existing = $this->payroll->existingBatch($month)) {
+            return $this->existingPayrollReply($existing, $month, $scopeChecked);
+        }
 
-        $actionRequest = DB::transaction(function () use ($user, $fuzzy, $payPeriod, $employees, &$previewRows, &$totalNet, $prompt) {
-            $req = ActionRequest::create([
-                'requested_by_user_id' => $user->id,
-                'department_id' => null,
-                'action_type' => 'payroll_draft',
-                'title' => "Monthly Payroll Draft — {$payPeriod} ({$employees->count()} Employees)",
-                'summary' => "Calculated simulated RM payroll draft (Base + Allowance + Leave Encashment - EPF 11% - SOCSO - Late Deductions) for {$employees->count()} employees. Locked in Tier 3 HITL queue — NO payment disbursement executed.",
-                'risk_score' => $fuzzy['risk_score'],
-                'autonomy_tier' => $fuzzy['autonomy_tier'],
-                'tier_label' => $fuzzy['tier_label'],
-                'status' => 'pending_hitl',
-                'fuzzy_inputs' => $fuzzy['inputs'],
-                'fuzzy_trace' => $fuzzy['fired_rules'],
-                'payload' => [],
-            ]);
+        try {
+            $batch = $this->payroll->createBatch($user, $month, $fuzzy);
+        } catch (UniqueConstraintViolationException) {
+            // Another HR Admin drafted the same month at the same moment
+            return $this->existingPayrollReply($this->payroll->existingBatch($month), $month, $scopeChecked);
+        } catch (\DomainException $e) {
+            return $this->plainReply('payroll_drafting', $scopeChecked, $e->getMessage());
+        }
 
-            foreach ($employees as $emp) {
-                $base = (float) $emp->base_salary_rm;
-                $allowance = (float) $emp->allowance_rm;
-                // Simulated leave encashment for unused leave > 14 days
-                $extraLeave = max(0, $emp->annual_leave_balance - 14);
-                $encashment = round($extraLeave * ($base / 26), 2);
-                $epf = round($base * 0.11, 2);
-                $socso = 19.75;
+        $payPeriod = $batch->payload['pay_period'];
+        $totalNet = number_format($batch->payload['total_net_rm'], 2);
 
-                $lateMinutes = (int) AttendanceLog::where('employee_id', $emp->id)
-                    ->where('status', 'late')
-                    ->sum('late_minutes');
-                $lateDeduction = $lateMinutes >= 60 ? round(($lateMinutes / 60) * 15.0, 2) : 0.00;
-
-                $net = round($base + $allowance + $encashment - $epf - $socso - $lateDeduction, 2);
-                $totalNet += $net;
-
-                PayrollDraft::create([
-                    'employee_id' => $emp->id,
-                    'action_request_id' => $req->id,
-                    'pay_period' => $payPeriod,
-                    'base_salary_rm' => $base,
-                    'allowance_rm' => $allowance,
-                    'leave_encashment_rm' => $encashment,
-                    'epf_deduction_rm' => $epf,
-                    'socso_deduction_rm' => $socso,
-                    'late_deduction_rm' => $lateDeduction,
-                    'net_salary_rm' => $net,
-                    'status' => 'draft_pending_hitl',
-                ]);
-
-                $previewRows[] = [
-                    $emp->employee_code,
-                    $emp->full_name,
-                    'RM '.number_format($base, 2),
-                    'RM '.number_format($allowance + $encashment, 2),
-                    '-RM '.number_format($epf, 2),
-                    '-RM '.number_format($socso, 2),
-                    $lateDeduction > 0 ? '-RM '.number_format($lateDeduction, 2) : 'RM 0.00',
-                    'RM '.number_format($net, 2),
-                ];
-            }
-
-            $req->update([
-                'payload' => [
-                    'pay_period' => $payPeriod,
-                    'employee_count' => $employees->count(),
-                    'total_net_rm' => round($totalNet, 2),
-                    'headers' => ['Code', 'Employee', 'Base (RM)', 'Allow + Encash', 'EPF (11%)', 'SOCSO (RM)', 'Late Ded. (RM)', 'Net Draft (RM)'],
-                    'rows' => $previewRows,
-                ],
-            ]);
-
-            AuditLog::create([
-                'user_id' => $user->id,
-                'action_request_id' => $req->id,
-                'event_type' => 'tier3_hitl_escalated',
-                'user_role' => $user->role,
-                'intent' => 'payroll_drafting',
-                'rbac_scope_checked' => 'hr_admin (Payroll Processing)',
-                'risk_score' => $fuzzy['risk_score'],
-                'autonomy_tier' => $fuzzy['autonomy_tier'],
-                'status' => 'pending',
-                'prompt_text' => $prompt,
-                'details' => "Tier 3 HITL Escalation (Action #{$req->id}): Drafted {$payPeriod} payroll totaling RM ".number_format($totalNet, 2).'. Locked for HR Admin approval.',
-                'metadata' => ['pay_period' => $payPeriod, 'total_net_rm' => round($totalNet, 2)],
-            ]);
-
-            return $req;
-        });
+        AuditLog::create([
+            'user_id' => $user->id,
+            'action_request_id' => $batch->id,
+            'event_type' => 'tier3_hitl_escalated',
+            'user_role' => $user->role,
+            'intent' => 'payroll_drafting',
+            'rbac_scope_checked' => $scopeChecked,
+            'risk_score' => $fuzzy['risk_score'],
+            'autonomy_tier' => $fuzzy['autonomy_tier'],
+            'status' => 'pending',
+            'prompt_text' => $prompt,
+            'details' => "Tier 3 HITL Escalation (Action #{$batch->id}): Drafted {$payPeriod} payroll totaling RM {$totalNet}. Locked for HR Admin approval.",
+            'metadata' => ['pay_period' => $payPeriod, 'total_net_rm' => $batch->payload['total_net_rm']],
+        ]);
 
         return [
             'status' => 'tier3_hitl_escalated',
@@ -1030,14 +971,47 @@ class AloraAgentService
             'rbac_scope_checked' => $scopeChecked,
             'rbac_allowed' => true,
             'fuzzy' => $fuzzy,
-            'message' => "Tier 3 Human-Only Escalation (Action #{$actionRequest->id}): Simulated payroll draft for {$payPeriod} (Total Net: RM ".number_format($totalNet, 2).') has been saved to payroll_drafts and LOCKED in the HR Admin HITL Queue. ALORA never executes live payment disbursement.',
+            'message' => "Payroll draft for {$payPeriod} is ready (Action #{$batch->id}, total net RM {$totalNet}). It includes approved overtime, EPF, SOCSO and EIS, and waits for an HR Admin to approve it. ALORA never makes the payment.",
             'table' => [
-                'headers' => ['Code', 'Employee', 'Base (RM)', 'Allow + Encash', 'EPF (11%)', 'SOCSO (RM)', 'Late Ded. (RM)', 'Net Draft (RM)'],
-                'rows' => array_slice($previewRows, 0, 8),
+                'headers' => PayrollService::HEADERS,
+                'rows' => array_slice($batch->payload['rows'], 0, 8),
             ],
             'citations' => ['POL-PAY-01 (Monthly Payroll & Statutory Deduction SOP)'],
-            'action_request_id' => $actionRequest->id,
+            'action_request_id' => $batch->id,
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function existingPayrollReply(?ActionRequest $batch, Carbon $month, string $scopeChecked): array
+    {
+        $isApproved = $batch?->status === 'approved';
+
+        return [
+            ...$this->plainReply('payroll_drafting', $scopeChecked, "Payroll for {$month->format('F Y')} already exists".($batch ? " (Action #{$batch->id})" : '').'. '.($isApproved
+                ? 'It is approved, so it cannot be drafted again.'
+                : 'Approve it, or reject it first if the figures must be calculated again.')),
+            'action_request_id' => $batch?->trashed() ? null : $batch?->id,
+        ];
+    }
+
+    /**
+     * This month, unless the message names another one.
+     */
+    private function payrollMonth(string $prompt): Carbon
+    {
+        $month = today()->startOfMonth();
+
+        if (preg_match('/\b(last|previous) month\b|\bbulan (lepas|lalu)\b/i', $prompt)) {
+            return $month->subMonth();
+        }
+
+        if (preg_match('/\b(january|february|march|april|may|june|july|august|september|october|november|december)\b(?:\s+(\d{4}))?/i', $prompt, $match)) {
+            return Carbon::parse("1 {$match[1]} ".($match[2] ?? $month->year));
+        }
+
+        return $month;
     }
 
     /**

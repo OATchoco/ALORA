@@ -100,7 +100,12 @@ class HrCrudTest extends TestCase
 
         $this->actingAs($admin)->delete(route('employees.destroy', $emp))
             ->assertRedirect(route('employees.index'));
-        $this->assertDatabaseMissing('employees', ['id' => $emp->id]);
+        $this->assertSoftDeleted($emp);
+
+        $this->actingAs($admin)->get(route('employees.index', ['status' => 'removed']))->assertOk()->assertSee($emp->full_name);
+        $this->actingAs($manager)->post(route('employees.restore', $emp))->assertForbidden();
+        $this->actingAs($admin)->post(route('employees.restore', $emp))->assertRedirect(route('employees.show', $emp));
+        $this->assertNotSoftDeleted($emp);
     }
 
     public function test_policy_document_crud_with_pre_retrieval_rbac_and_rag_integration(): void

@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\StaffRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -20,7 +22,9 @@ class EmployeeController extends Controller
             $query->where('department_id', $request->integer('department_id'));
         }
 
-        if ($request->filled('status')) {
+        if ($request->input('status') === 'removed' && $request->user()->isHrAdmin()) {
+            $query->onlyTrashed();
+        } elseif ($request->filled('status')) {
             $query->where('employment_status', $request->string('status')->toString());
         }
 
@@ -184,10 +188,18 @@ class EmployeeController extends Controller
         return in_array($employee->department?->code, ['OPS', 'ENG'], true);
     }
 
+    /**
+     * Soft delete: payroll, attendance and request history stay. Work still planned for the employee is closed.
+     */
     public function destroy(Request $request, Employee $employee): RedirectResponse
     {
         $label = "{$employee->employee_code} ({$employee->full_name})";
-        $employee->delete();
+
+        DB::transaction(function () use ($employee): void {
+            $employee->shifts()->whereDate('shift_date', '>', today()->toDateString())->delete();
+            $employee->staffRequests()->whereIn('status', StaffRequest::OPEN_STATUSES)->update(['status' => StaffRequest::CANCELLED]);
+            $employee->delete();
+        });
 
         AuditLog::create([
             'user_id' => $request->user()->id,
@@ -200,6 +212,23 @@ class EmployeeController extends Controller
         ]);
 
         return redirect()->route('employees.index')
-            ->with('status', "Employee {$label} removed from directory.");
+            ->with('status', "Employee {$label} removed from directory. The records are kept and can be restored.");
+    }
+
+    public function restore(Request $request, Employee $employee): RedirectResponse
+    {
+        $employee->restore();
+
+        AuditLog::create([
+            'user_id' => $request->user()->id,
+            'event_type' => 'crud_employee_restored',
+            'user_role' => $request->user()->role,
+            'intent' => 'employee_crud',
+            'rbac_scope_checked' => 'hr_admin',
+            'status' => 'executed',
+            'details' => "Restored employee {$employee->employee_code} ({$employee->full_name}).",
+        ]);
+
+        return redirect()->route('employees.show', $employee)->with('status', "{$employee->full_name} is back in the directory.");
     }
 }

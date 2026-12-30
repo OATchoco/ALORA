@@ -32,7 +32,7 @@
                 <label for="emp-status" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Status</label>
                 <select id="emp-status" name="status" class="w-full rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3 py-2 text-[14px] focus:border-[#14140f] focus:outline-none cursor-pointer">
                     <option value="">All</option>
-                    @foreach(['active', 'probation', 'inactive'] as $st)
+                    @foreach(auth()->user()->isHrAdmin() ? ['active', 'probation', 'inactive', 'removed'] : ['active', 'probation', 'inactive'] as $st)
                         <option value="{{ $st }}" @selected(($filters['status'] ?? '') === $st)>{{ ucfirst($st) }}</option>
                     @endforeach
                 </select>
@@ -99,6 +99,12 @@
                                 || (auth()->user()->isManager() && in_array($emp->department->code, ['OPS', 'ENG'], true));
                         @endphp
                         <td class="px-4 py-4 text-right whitespace-nowrap space-x-3">
+                            @if($emp->trashed())
+                                <form method="POST" action="{{ route('employees.restore', $emp) }}" class="inline">
+                                    @csrf
+                                    <button type="submit" class="px-3 py-1 rounded-full bg-[#beff50] hover:bg-[#b2f542] text-[12px] font-medium text-[#14140f] cursor-pointer">Restore</button>
+                                </form>
+                            @else
                             <a href="{{ route('employees.show', $emp) }}" class="px-3 py-1 rounded-full bg-[#f5f5eb] hover:bg-[#beff50] border border-[#d2d2c8] hover:border-[#14140f] text-[12px] font-medium text-[#14140f] transition-colors">View</a>
                             @if($canEditRow)
                                 <a href="{{ route('employees.edit', $emp) }}" class="text-[13px] font-medium text-[#14140f] border-b border-[#14140f] hover:opacity-70">Edit</a>
@@ -109,6 +115,7 @@
                                     @method('DELETE')
                                     <button type="submit" class="text-[13px] font-medium text-[#6e6e64] hover:text-[#14140f] border-b border-transparent hover:border-[#14140f] cursor-pointer">Delete</button>
                                 </form>
+                            @endif
                             @endif
                         </td>
                     </tr>

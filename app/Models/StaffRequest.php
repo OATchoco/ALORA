@@ -40,6 +40,7 @@ class StaffRequest extends Model
         'swap_with_shift_id',
         'overtime_hours',
         'manual_ot_amount',
+        'payroll_draft_id',
         'day_type',
         'reason',
         'input_channel',
@@ -64,7 +65,7 @@ class StaffRequest extends Model
 
     public function employee(): BelongsTo
     {
-        return $this->belongsTo(Employee::class);
+        return $this->belongsTo(Employee::class)->withTrashed();
     }
 
     public function targetShift(): BelongsTo
@@ -74,7 +75,7 @@ class StaffRequest extends Model
 
     public function swapWithEmployee(): BelongsTo
     {
-        return $this->belongsTo(Employee::class, 'swap_with_employee_id');
+        return $this->belongsTo(Employee::class, 'swap_with_employee_id')->withTrashed();
     }
 
     public function swapWithShift(): BelongsTo
@@ -84,7 +85,7 @@ class StaffRequest extends Model
 
     public function reviewer(): BelongsTo
     {
-        return $this->belongsTo(Employee::class, 'reviewer_id');
+        return $this->belongsTo(Employee::class, 'reviewer_id')->withTrashed();
     }
 
     public function emailLogs(): HasMany

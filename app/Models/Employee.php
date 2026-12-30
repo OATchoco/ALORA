@@ -5,9 +5,12 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Employee extends Model
 {
+    use SoftDeletes;
+
     /**
      * Employment Act 1955, First Schedule, paragraph 1A (P.U. (A) 262/2022): the overtime
      * provisions do not apply to a person whose wages exceed this amount a month.

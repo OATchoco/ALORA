@@ -9,6 +9,9 @@
         $tabs[] = ['route' => 'attendance.index', 'match' => 'attendance.*', 'label' => 'Attendance'];
         $tabs[] = ['route' => 'emails.index', 'match' => 'emails.*', 'label' => 'Email Outbox'];
         $tabs[] = ['route' => 'departments.index', 'match' => 'departments.*', 'label' => 'Departments'];
+        if ($u->isHrAdmin()) {
+            $tabs[] = ['route' => 'statutory-rates.index', 'match' => 'statutory-rates.*', 'label' => 'Statutory Rates'];
+        }
     } else {
         $tabs[] = ['route' => 'shifts.index', 'match' => 'shifts.*', 'label' => 'Weekly Shift Roster'];
         $tabs[] = ['route' => 'requests.index', 'match' => 'requests.*', 'label' => 'My Requests'];

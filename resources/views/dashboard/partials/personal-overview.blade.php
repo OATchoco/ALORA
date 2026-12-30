@@ -40,11 +40,11 @@
                     <div class="font-medium tabular-nums text-[#14140f] mt-0.5">RM {{ number_format($earnings['earned_gross'], 2) }}</div>
                 </div>
                 <div class="rounded-[14px] bg-[#ffffff] p-3">
-                    <div class="text-[10px] uppercase tracking-[0.1em] text-[#6e6e64]">Est. EPF (11%)</div>
+                    <div class="text-[10px] uppercase tracking-[0.1em] text-[#6e6e64]">Est. EPF</div>
                     <div class="font-medium tabular-nums text-[#14140f] mt-0.5">-RM {{ number_format($earnings['estimated_epf'], 2) }}</div>
                 </div>
                 <div class="rounded-[14px] bg-[#ffffff] p-3">
-                    <div class="text-[10px] uppercase tracking-[0.1em] text-[#6e6e64]">Est. SOCSO</div>
+                    <div class="text-[10px] uppercase tracking-[0.1em] text-[#6e6e64]">Est. SOCSO + EIS</div>
                     <div class="font-medium tabular-nums text-[#14140f] mt-0.5">-RM {{ number_format($earnings['estimated_socso'], 2) }}</div>
                 </div>
                 <div class="rounded-[14px] bg-[#ffffff] p-3">

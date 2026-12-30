@@ -13,6 +13,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PolicyDocumentController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\StaffRequestController;
+use App\Http\Controllers\StatutoryRateController;
 use App\Http\Controllers\TelegramController;
 use Illuminate\Support\Facades\Route;
 
@@ -142,6 +143,7 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/employees/create', [EmployeeController::class, 'create'])->name('employees.create');
         Route::post('/employees', [EmployeeController::class, 'store'])->name('employees.store');
         Route::delete('/employees/{employee}', [EmployeeController::class, 'destroy'])->name('employees.destroy');
+        Route::post('/employees/{employee}/restore', [EmployeeController::class, 'restore'])->withTrashed()->name('employees.restore');
     });
     Route::middleware('role:manager,hr_admin')->group(function (): void {
         Route::get('/employees/{employee}/edit', [EmployeeController::class, 'edit'])->name('employees.edit');
@@ -164,6 +166,9 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/attendance/{attendance}', [AttendanceLogController::class, 'show'])
         ->middleware('role:manager,hr_admin')
         ->name('attendance.show');
+
+    // Statutory rates used by payroll: HR Admin full CRUD
+    Route::resource('statutory-rates', StatutoryRateController::class)->except('show')->middleware('role:hr_admin');
 
     // 5. Departments: Manager & HR Admin view; HR Admin full CRUD
     Route::get('/departments', [DepartmentController::class, 'index'])

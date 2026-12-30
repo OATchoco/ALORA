@@ -7,11 +7,11 @@ use App\Models\AttendanceLog;
 use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Employee;
-use App\Models\PayrollDraft;
 use App\Models\PolicyDocument;
 use App\Models\Shift;
 use App\Models\User;
 use App\Services\MamdaniFuzzyService;
+use App\Services\PayrollService;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -234,7 +234,7 @@ class DatabaseSeeder extends Seeder
                 'category' => 'payroll',
                 'access_scope' => 'hr_admin',
                 'keywords' => 'payroll disbursement statutory epf socso encashment hitl approval',
-                'content' => 'Monthly payroll drafts calculate Gross Pay (Base + Allowance + Approved Leave Encashment) minus EPF (11%), SOCSO (RM 19.75 simulated flat tier), and excessive lateness deductions. Under ALORA Fuzzy Autonomy Policy, all payroll drafts score >= 60 (Tier 3 Human-Only Escalation) and require explicit HR Admin approval before external bank export. Autonomous disbursement is strictly prohibited.',
+                'content' => 'Monthly payroll drafts calculate Gross Pay (Base + Allowance + Approved Leave Encashment) plus approved overtime, minus unpaid leave, EPF, SOCSO and EIS from the statutory rate table, and lateness of 60 minutes or more in the month. Leave encashment is paid in December only. Each employee has one payroll draft per month. Under ALORA Fuzzy Autonomy Policy, all payroll drafts score >= 60 (Tier 3 Human-Only Escalation) and require explicit HR Admin approval before external bank export. Autonomous disbursement is strictly prohibited.',
                 'department_id' => $hrDept->id,
             ],
         ];
@@ -295,70 +295,7 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $tier3Fuzzy = $fuzzy->evaluate(0.92, 92, 95, 15);
-        $payPeriod = Carbon::now()->format('Y-m');
-        $tier3Action = ActionRequest::create([
-            'requested_by_user_id' => $adminUser->id,
-            'department_id' => $hrDept->id,
-            'action_type' => 'payroll_draft',
-            'title' => "Monthly Payroll Draft — {$payPeriod} (Sample Batch: 4 Operations Staff)",
-            'summary' => 'Simulated RM payroll draft (Base + Allowance - EPF 11% - SOCSO - Late Deductions) locked in Tier 3 HITL queue. Zero autonomous disbursement.',
-            'risk_score' => $tier3Fuzzy['risk_score'],
-            'autonomy_tier' => $tier3Fuzzy['autonomy_tier'],
-            'tier_label' => $tier3Fuzzy['tier_label'],
-            'status' => 'pending_hitl',
-            'fuzzy_inputs' => $tier3Fuzzy['inputs'],
-            'fuzzy_trace' => $tier3Fuzzy['fired_rules'],
-            'payload' => [],
-        ]);
-
-        $payrollRows = [];
-        $totalNet = 0.0;
-        foreach (['EMP-001', 'EMP-002', 'EMP-004', 'EMP-005'] as $code) {
-            $emp = $employees[$code];
-            $base = (float) $emp->base_salary_rm;
-            $allow = (float) $emp->allowance_rm;
-            $encash = $emp->annual_leave_balance > 14 ? round(($emp->annual_leave_balance - 14) * ($base / 26), 2) : 0.00;
-            $epf = round($base * 0.11, 2);
-            $socso = 19.75;
-            $lateDed = $code === 'EMP-001' ? 33.75 : ($code === 'EMP-005' ? 19.50 : 0.00);
-            $net = round($base + $allow + $encash - $epf - $socso - $lateDed, 2);
-            $totalNet += $net;
-
-            PayrollDraft::create([
-                'employee_id' => $emp->id,
-                'action_request_id' => $tier3Action->id,
-                'pay_period' => $payPeriod,
-                'base_salary_rm' => $base,
-                'allowance_rm' => $allow,
-                'leave_encashment_rm' => $encash,
-                'epf_deduction_rm' => $epf,
-                'socso_deduction_rm' => $socso,
-                'late_deduction_rm' => $lateDed,
-                'net_salary_rm' => $net,
-                'status' => 'draft_pending_hitl',
-            ]);
-
-            $payrollRows[] = [
-                $emp->employee_code,
-                $emp->full_name,
-                'RM '.number_format($base, 2),
-                'RM '.number_format($allow + $encash, 2),
-                '-RM '.number_format($epf, 2),
-                '-RM '.number_format($socso, 2),
-                $lateDed > 0 ? '-RM '.number_format($lateDed, 2) : 'RM 0.00',
-                'RM '.number_format($net, 2),
-            ];
-        }
-
-        $tier3Action->update([
-            'payload' => [
-                'pay_period' => $payPeriod,
-                'employee_count' => 4,
-                'total_net_rm' => round($totalNet, 2),
-                'headers' => ['Code', 'Employee', 'Base (RM)', 'Allow + Encash', 'EPF (11%)', 'SOCSO (RM)', 'Late Ded. (RM)', 'Net Draft (RM)'],
-                'rows' => $payrollRows,
-            ],
-        ]);
+        $tier3Action = app(PayrollService::class)->createBatch($adminUser, Carbon::now()->startOfMonth()->subMonth(), $tier3Fuzzy);
 
         // 8. Seed Initial Audit Logs
         AuditLog::create([
@@ -423,8 +360,8 @@ class DatabaseSeeder extends Seeder
             'risk_score' => $tier3Fuzzy['risk_score'],
             'autonomy_tier' => 3,
             'status' => 'pending',
-            'prompt_text' => 'Draft payroll for this month',
-            'details' => "Tier 3 HITL Escalation: Drafted {$payPeriod} payroll totaling RM ".number_format($totalNet, 2).'. Locked for HR Admin approval.',
+            'prompt_text' => 'Draft payroll for last month',
+            'details' => "Tier 3 HITL Escalation: Drafted {$tier3Action->payload['pay_period']} payroll totaling RM ".number_format($tier3Action->payload['total_net_rm'], 2).'. Locked for HR Admin approval.',
         ]);
     }
 }

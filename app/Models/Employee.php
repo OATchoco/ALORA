@@ -8,6 +8,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Employee extends Model
 {
+    /**
+     * Employment Act 1955, First Schedule, paragraph 1A (P.U. (A) 262/2022): the overtime
+     * provisions do not apply to a person whose wages exceed this amount a month.
+     */
+    public const OT_WAGE_LIMIT_RM = 4000;
+
     protected $fillable = [
         'employee_code',
         'user_id',
@@ -18,7 +24,7 @@ class Employee extends Model
         'employment_status',
         'base_salary_rm',
         'allowance_rm',
-        'ot_eligible',
+        'ot_exception_reason',
         'annual_leave_balance',
         'medical_leave_balance',
         'hired_at',
@@ -34,6 +40,21 @@ class Employee extends Model
             'medical_leave_balance' => 'integer',
             'hired_at' => 'date',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (Employee $employee): void {
+            $employee->ot_eligible = $employee->monthlyWages() <= self::OT_WAGE_LIMIT_RM || filled($employee->ot_exception_reason);
+        });
+    }
+
+    /**
+     * Base salary plus the fixed cash allowance, because "wages" in the Act is wider than basic pay.
+     */
+    public function monthlyWages(): float
+    {
+        return round((float) $this->base_salary_rm + (float) $this->allowance_rm, 2);
     }
 
     public function user(): BelongsTo

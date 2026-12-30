@@ -280,7 +280,7 @@ class StaffRequestService
         $hours = (float) $data['overtime_hours'];
 
         if (! $employee->fresh()->ot_eligible) {
-            $this->fail('overtime_hours', 'Your employee record is not marked as eligible for overtime pay. Please contact HR Admin.');
+            $this->fail('overtime_hours', 'You are not eligible for overtime pay because your monthly wages are above RM '.number_format(Employee::OT_WAGE_LIMIT_RM).'. Please contact HR Admin if your contract says otherwise.');
         }
 
         if ($date->isFuture() || $date->lt(today()->subDays(self::OVERTIME_CLAIM_WINDOW_DAYS))) {

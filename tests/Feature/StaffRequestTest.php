@@ -144,6 +144,21 @@ class StaffRequestTest extends TestCase
         $this->assertRefused($this->overtime('2027-01-04', 6), 'overtime_hours');
     }
 
+    public function test_overtime_eligibility_follows_base_salary_plus_allowance(): void
+    {
+        $employee = $this->staff->employee;
+
+        $employee->update(['base_salary_rm' => 3700, 'allowance_rm' => 300]);
+        $this->assertTrue($employee->fresh()->ot_eligible);
+
+        $employee->update(['base_salary_rm' => 3701]);
+        $this->assertFalse($employee->fresh()->ot_eligible);
+        $this->assertRefused($this->overtime('2027-01-05', 2), 'overtime_hours');
+
+        $employee->update(['ot_exception_reason' => 'Overtime pay agreed in contract']);
+        $this->submit($this->staff, $this->overtime('2027-01-05', 2));
+    }
+
     public function test_rest_day_overtime_needs_an_amount_from_hr(): void
     {
         $request = $this->submit($this->staff, $this->overtime('2027-01-03', 4));

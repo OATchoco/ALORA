@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ActionRequest;
 use App\Models\AttendanceLog;
 use App\Models\Department;
 use App\Models\Employee;
@@ -95,6 +96,7 @@ class HrCrudTest extends TestCase
         ])->assertRedirect(route('employees.index'));
 
         $this->assertSame('Senior Operations Analyst', $emp->fresh()->position);
+        $this->assertFalse($emp->fresh()->ot_eligible);
 
         $this->actingAs($admin)->delete(route('employees.destroy', $emp))
             ->assertRedirect(route('employees.index'));
@@ -257,7 +259,7 @@ class HrCrudTest extends TestCase
         $att = AttendanceLog::firstOrFail();
         $publicPolicy = PolicyDocument::where('access_scope', 'public')->firstOrFail();
         $hrPolicy = PolicyDocument::where('access_scope', 'hr_admin')->firstOrFail();
-        $action = \App\Models\ActionRequest::firstOrFail();
+        $action = ActionRequest::firstOrFail();
 
         // HR Admin can view every show page including confidential salary & hr_admin policy
         $this->actingAs($admin)->get(route('employees.show', $emp))->assertOk()->assertSee('Confidential Compensation');

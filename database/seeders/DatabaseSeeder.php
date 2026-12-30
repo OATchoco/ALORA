@@ -84,18 +84,18 @@ class DatabaseSeeder extends Seeder
 
         // 3. Simulated Malaysian Employees (12 staff, RM currency)
         $employeeRows = [
-            ['EMP-001', null, $opsDept->id, 'Ahmad Bin Razak', 'ahmad.razak@alora.demo', 'Senior Operations Technician', 3850.00, 350.00, 11, 12, '2022-03-15'],
-            ['EMP-002', $staffUser->id, $opsDept->id, 'Aisyah Binti Rahman', 'staff@alora.demo', 'Operations Executive', 4200.00, 400.00, 14, 14, '2023-01-10'],
-            ['EMP-003', $managerUser->id, $opsDept->id, 'Encik Hafiz Bin Zainal', 'manager@alora.demo', 'Operations Manager', 7800.00, 800.00, 16, 14, '2020-06-01'],
-            ['EMP-004', null, $opsDept->id, 'Siti Nurhaliza Binti Karim', 'siti.karim@alora.demo', 'Logistics Coordinator', 3600.00, 300.00, 15, 13, '2023-08-20'],
-            ['EMP-005', null, $opsDept->id, 'Tan Wei Ming', 'tan.weiming@alora.demo', 'Warehouse Supervisor', 4500.00, 450.00, 12, 14, '2021-11-05'],
-            ['EMP-006', null, $engDept->id, 'Kavitha A/P Subramaniam', 'kavitha.s@alora.demo', 'Backend Software Engineer', 6500.00, 500.00, 16, 14, '2022-02-14'],
-            ['EMP-007', null, $engDept->id, 'Muhammad Syafiq Bin Roslan', 'syafiq.roslan@alora.demo', 'DevOps Engineer', 6900.00, 550.00, 14, 14, '2021-09-01'],
-            ['EMP-008', null, $engDept->id, 'Lim Jia Hui', 'lim.jiahui@alora.demo', 'QA Automation Engineer', 5400.00, 400.00, 17, 14, '2023-04-12'],
-            ['EMP-009', null, $engDept->id, 'Arvind A/L Rajendran', 'arvind.r@alora.demo', 'Systems Architect', 8600.00, 750.00, 15, 14, '2019-10-01'],
-            ['EMP-010', $adminUser->id, $hrDept->id, 'Puan Nurul Huda Binti Ismail', 'admin@alora.demo', 'HR Administrator', 6200.00, 600.00, 16, 14, '2020-01-15'],
-            ['EMP-011', null, $hrDept->id, 'Farah Nadiah Binti Azman', 'farah.azman@alora.demo', 'Talent Acquisition Specialist', 4800.00, 400.00, 14, 14, '2022-07-18'],
-            ['EMP-012', $peerAdminUser->id, $hrDept->id, 'Daniel Chong Wei Jie', 'daniel.chong@alora.demo', 'Payroll & Compliance Officer', 5200.00, 450.00, 13, 14, '2021-05-03'],
+            ['EMP-001', null, $opsDept->id, 'Ahmad Bin Razak', 'ahmad.razak@alora.demo', 'Senior Operations Technician', 2800.00, 200.00, 11, 12, '2022-03-15'],
+            ['EMP-002', $staffUser->id, $opsDept->id, 'Aisyah Binti Rahman', 'staff@alora.demo', 'Operations Executive', 3200.00, 300.00, 14, 14, '2023-01-10'],
+            ['EMP-003', $managerUser->id, $opsDept->id, 'Encik Hafiz Bin Zainal', 'manager@alora.demo', 'Operations Manager', 5800.00, 500.00, 16, 14, '2020-06-01'],
+            ['EMP-004', null, $opsDept->id, 'Siti Nurhaliza Binti Karim', 'siti.karim@alora.demo', 'Logistics Coordinator', 2600.00, 200.00, 15, 13, '2023-08-20'],
+            ['EMP-005', null, $opsDept->id, 'Tan Wei Ming', 'tan.weiming@alora.demo', 'Warehouse Supervisor', 3400.00, 300.00, 12, 14, '2021-11-05'],
+            ['EMP-006', null, $engDept->id, 'Kavitha A/P Subramaniam', 'kavitha.s@alora.demo', 'Backend Software Engineer', 4800.00, 300.00, 16, 14, '2022-02-14'],
+            ['EMP-007', null, $engDept->id, 'Muhammad Syafiq Bin Roslan', 'syafiq.roslan@alora.demo', 'DevOps Engineer', 5000.00, 300.00, 14, 14, '2021-09-01'],
+            ['EMP-008', null, $engDept->id, 'Lim Jia Hui', 'lim.jiahui@alora.demo', 'QA Automation Engineer', 3800.00, 300.00, 17, 14, '2023-04-12'],
+            ['EMP-009', null, $engDept->id, 'Arvind A/L Rajendran', 'arvind.r@alora.demo', 'Systems Architect', 6200.00, 500.00, 15, 14, '2019-10-01'],
+            ['EMP-010', $adminUser->id, $hrDept->id, 'Puan Nurul Huda Binti Ismail', 'admin@alora.demo', 'HR Administrator', 4500.00, 300.00, 16, 14, '2020-01-15'],
+            ['EMP-011', null, $hrDept->id, 'Farah Nadiah Binti Azman', 'farah.azman@alora.demo', 'Talent Acquisition Specialist', 3000.00, 200.00, 14, 14, '2022-07-18'],
+            ['EMP-012', $peerAdminUser->id, $hrDept->id, 'Daniel Chong Wei Jie', 'daniel.chong@alora.demo', 'Payroll & Compliance Officer', 4200.00, 300.00, 13, 14, '2021-05-03'],
         ];
 
         $employees = [];
@@ -110,7 +110,6 @@ class DatabaseSeeder extends Seeder
                 'employment_status' => 'active',
                 'base_salary_rm' => $row[6],
                 'allowance_rm' => $row[7],
-                'ot_eligible' => $row[6] <= 4000 || $row[0] === 'EMP-002',
                 'annual_leave_balance' => $row[8],
                 'medical_leave_balance' => $row[9],
                 'hired_at' => $row[10],
@@ -226,7 +225,7 @@ class DatabaseSeeder extends Seeder
                 'category' => 'compensation',
                 'access_scope' => 'hr_admin',
                 'keywords' => 'salary band compensation grade confidential increment bonus',
-                'content' => 'Executive Band (RM 3,500–RM 5,500), Senior Specialist Band (RM 5,501–RM 7,500), Manager & Architect Band (RM 7,501–RM 10,500). Individual employee salary figures are strictly classified under `hr_admin` RBAC scope and must never be exposed to Staff or Manager queries.',
+                'content' => 'Executive Band (RM 2,500–RM 4,000), Senior Specialist Band (RM 4,001–RM 5,500), Manager & Architect Band (RM 5,501–RM 7,000). Individual employee salary figures are strictly classified under `hr_admin` RBAC scope and must never be exposed to Staff or Manager queries.',
                 'department_id' => $hrDept->id,
             ],
             [

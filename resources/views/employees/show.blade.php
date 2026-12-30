@@ -99,7 +99,11 @@
                         </div>
                         <div class="flex justify-between text-[14px]">
                             <span class="text-[#d2d2c8]">Gross Monthly (Base + Allow)</span>
-                            <span class="font-medium tabular-nums text-[#ffffff]">RM {{ number_format((float) $employee->base_salary_rm + (float) $employee->allowance_rm, 2) }}</span>
+                            <span class="font-medium tabular-nums text-[#ffffff]">RM {{ number_format($employee->monthlyWages(), 2) }}</span>
+                        </div>
+                        <div class="flex justify-between gap-4 text-[14px]">
+                            <span class="text-[#d2d2c8]">Overtime Pay</span>
+                            <span class="font-medium text-[#ffffff] text-right">{{ $employee->ot_eligible ? 'Eligible' : 'Not eligible (above RM '.number_format(\App\Models\Employee::OT_WAGE_LIMIT_RM).')' }}@if($employee->ot_exception_reason) · {{ $employee->ot_exception_reason }}@endif</span>
                         </div>
                     </div>
                 </div>

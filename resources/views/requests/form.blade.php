@@ -72,7 +72,7 @@
 
         <fieldset data-type="overtime_claim" class="space-y-5" @disabled($type !== 'overtime_claim') @if($type !== 'overtime_claim') hidden @endif>
             @if(! $employee->ot_eligible)
-                <p class="text-[13px] font-medium">Your employee record is not marked as eligible for overtime pay.</p>
+                <p class="text-[13px] font-medium">You are not eligible for overtime pay because your monthly wages are above RM {{ number_format(\App\Models\Employee::OT_WAGE_LIMIT_RM) }}.</p>
             @endif
             <div class="grid sm:grid-cols-2 gap-5">
                 <div><label for="ot_date" class="{{ $label }}">Date Worked</label><input id="ot_date" type="date" name="start_date" required max="{{ today()->toDateString() }}" value="{{ old('start_date', $staffRequest->start_date?->toDateString()) }}" class="{{ $input }}"></div>

@@ -299,24 +299,30 @@
                 <tbody class="divide-y divide-[#d2d2c8] bg-[#ffffff]">
                 @foreach($recentActions as $item)
                     <tr class="hover:bg-[#f5f5eb]/60 transition-colors">
-                        <td class="px-5 py-4">
+                        <td class="px-3.5 py-4 min-w-[220px]">
                             <div class="font-medium text-[#14140f]">{{ $item->title }}</div>
                             <div class="text-[12px] text-[#6e6e64] mt-0.5">#{{ $item->id }} · {{ $item->updated_at->diffForHumans() }}</div>
                         </td>
-                        <td class="px-5 py-4 whitespace-nowrap">
+                        <td class="px-3.5 py-4 whitespace-nowrap">
                             <span class="px-3 py-1 rounded-full text-[11px] font-medium uppercase tracking-[0.1em] tabular-nums whitespace-nowrap {{ $item->autonomy_tier === 1 ? 'bg-[#beff50] text-[#14140f]' : ($item->autonomy_tier === 2 ? 'bg-[#f5f5eb] text-[#14140f] border border-[#14140f]' : 'bg-[#14140f] text-[#beff50]') }}">
                                 T{{ $item->autonomy_tier }} · {{ number_format((float) $item->risk_score, 1) }}
                             </span>
                         </td>
-                        <td class="px-5 py-4 whitespace-nowrap">
+                        <td class="px-3.5 py-4 whitespace-nowrap">
                             <span class="px-3 py-1 rounded-full text-[11px] font-medium uppercase tracking-[0.1em] whitespace-nowrap {{ $item->status === 'rejected' ? 'bg-[#14140f] text-[#f5f5eb]' : 'bg-[#f5f5eb] text-[#14140f]' }}">
                                 {{ str_replace('_', ' ', ucfirst($item->status)) }}
                             </span>
                         </td>
-                        <td class="px-5 py-4 text-[#14140f] whitespace-nowrap">{{ $item->reviewedBy->name ?? 'System' }}</td>
-                        <td class="px-5 py-4 text-[#6e6e64] max-w-xs truncate">{{ $item->review_comment }}</td>
-                        <td class="px-5 py-4 text-right whitespace-nowrap space-x-3">
+                        <td class="px-3.5 py-4 text-[#14140f] whitespace-nowrap">{{ $item->reviewedBy->name ?? 'System' }}</td>
+                        <td class="px-3.5 py-4 text-[#6e6e64] max-w-[160px] truncate">{{ $item->review_comment }}</td>
+                        <td class="px-3.5 py-4 text-right whitespace-nowrap space-x-3">
                             <a href="{{ route('actions.show', $item) }}" class="px-3 py-1 rounded-full bg-[#f5f5eb] hover:bg-[#beff50] border border-[#d2d2c8] hover:border-[#14140f] text-[12px] font-medium text-[#14140f] transition-colors">View</a>
+                            @if(auth()->user()->isHrAdmin() && $item->canRollBack())
+                                <form method="POST" action="{{ route('actions.rollback', $item) }}" onsubmit="return confirm('Roll back Action #{{ $item->id }}? The roster and leave balance return to how they were before it.');" class="inline">
+                                    @csrf
+                                    <button type="submit" class="px-3 py-1 rounded-full bg-[#beff50] hover:bg-[#b2f542] text-[12px] font-medium text-[#14140f] cursor-pointer">Rollback</button>
+                                </form>
+                            @endif
                             @if(auth()->user()->isHrAdmin())
                                 <form method="POST" action="{{ route('actions.destroy', $item) }}" onsubmit="return confirm('Remove Action #{{ $item->id }} from history?');" class="inline">
                                     @csrf

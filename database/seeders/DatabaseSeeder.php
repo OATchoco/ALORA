@@ -294,8 +294,7 @@ class DatabaseSeeder extends Seeder
             ],
         ]);
 
-        $tier3Fuzzy = $fuzzy->evaluate(0.92, 92, 95, 15);
-        $tier3Action = app(PayrollService::class)->createBatch($adminUser, Carbon::now()->startOfMonth()->subMonth(), $tier3Fuzzy);
+        $tier3Action = app(PayrollService::class)->createBatch($adminUser, Carbon::now()->startOfMonth()->subMonth(), ['value' => 1.0, 'basis' => 'Sample data, no message was read']);
 
         // 8. Seed Initial Audit Logs
         AuditLog::create([
@@ -357,7 +356,7 @@ class DatabaseSeeder extends Seeder
             'user_role' => User::ROLE_HR_ADMIN,
             'intent' => 'payroll_drafting',
             'rbac_scope_checked' => 'hr_admin (Payroll Processing)',
-            'risk_score' => $tier3Fuzzy['risk_score'],
+            'risk_score' => $tier3Action->risk_score,
             'autonomy_tier' => 3,
             'status' => 'pending',
             'prompt_text' => 'Draft payroll for last month',

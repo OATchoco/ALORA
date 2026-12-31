@@ -21,9 +21,17 @@
         <a href="{{ route('dashboard') }}" class="text-[14px] font-medium text-[#14140f] border-b border-[#14140f] pb-0.5 hover:opacity-70">
             &larr; Back to HR Dashboard
         </a>
-        <span class="px-3.5 py-1 rounded-full bg-[#f5f5eb] border border-[#d2d2c8] text-[11px] font-medium uppercase tracking-[0.1em] text-[#14140f]">
-            Status: {{ str_replace('_', ' ', $action->status) }}
-        </span>
+        <div class="flex items-center gap-3">
+                            @if(auth()->user()->isHrAdmin() && $action->canRollBack())
+                                <form method="POST" action="{{ route('actions.rollback', $action) }}" onsubmit="return confirm('Roll back Action #{{ $action->id }}? The roster and leave balance return to how they were before it.');" class="inline">
+                                    @csrf
+                                    <button type="submit" class="px-5 py-2 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[13px] font-medium text-[#14140f] cursor-pointer">Rollback</button>
+                                </form>
+                            @endif
+            <span class="px-3.5 py-1 rounded-full bg-[#f5f5eb] border border-[#d2d2c8] text-[11px] font-medium uppercase tracking-[0.1em] text-[#14140f]">
+                Status: {{ str_replace('_', ' ', $action->status) }}@if($action->rolled_back_at) by {{ $action->rolledBackBy?->name }}, {{ $action->rolled_back_at->format('d M Y H:i') }}@endif
+            </span>
+        </div>
     </div>
 
     <!-- Autonomy Summary Surface -->
@@ -100,6 +108,9 @@
                     <div class="rounded-[14px] bg-[#ffffff] p-4">
                         <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">{{ str_replace('_', ' ', $k) }}</div>
                         <div class="text-[20px] font-medium tabular-nums text-[#14140f] mt-1">{{ $v }}</div>
+                        @if(!empty($action->payload['basis'][$k]))
+                            <p class="text-[12px] leading-[1.45] text-[#6e6e64] mt-1.5">{{ $action->payload['basis'][$k] }}</p>
+                        @endif
                     </div>
                 @endforeach
             </div>

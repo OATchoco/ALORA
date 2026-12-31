@@ -211,18 +211,22 @@
                                             <div class="rounded-[12px] bg-[#ffffff] p-3.5">
                                                 <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Intent Confidence</div>
                                                 <div class="text-[18px] font-medium tabular-nums text-[#14140f] mt-1">{{ number_format($fuzzy['inputs']['intent_confidence'], 2) }}</div>
+                                                <p class="text-[12px] leading-[1.45] text-[#6e6e64] mt-1">{{ $fuzzy['basis']['intent_confidence'] ?? '' }}</p>
                                             </div>
                                             <div class="rounded-[12px] bg-[#ffffff] p-3.5">
                                                 <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Impact Magnitude</div>
                                                 <div class="text-[18px] font-medium tabular-nums text-[#14140f] mt-1">{{ $fuzzy['inputs']['impact_magnitude'] }}/100</div>
+                                                <p class="text-[12px] leading-[1.45] text-[#6e6e64] mt-1">{{ $fuzzy['basis']['impact_magnitude'] ?? '' }}</p>
                                             </div>
                                             <div class="rounded-[12px] bg-[#ffffff] p-3.5">
                                                 <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Data Sensitivity</div>
                                                 <div class="text-[18px] font-medium tabular-nums text-[#14140f] mt-1">{{ $fuzzy['inputs']['data_sensitivity'] }}/100</div>
+                                                <p class="text-[12px] leading-[1.45] text-[#6e6e64] mt-1">{{ $fuzzy['basis']['data_sensitivity'] ?? '' }}</p>
                                             </div>
                                             <div class="rounded-[12px] bg-[#ffffff] p-3.5">
                                                 <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Reversibility</div>
                                                 <div class="text-[18px] font-medium tabular-nums text-[#14140f] mt-1">{{ $fuzzy['inputs']['action_reversibility'] }}/100</div>
+                                                <p class="text-[12px] leading-[1.45] text-[#6e6e64] mt-1">{{ $fuzzy['basis']['action_reversibility'] ?? '' }}</p>
                                             </div>
                                         </div>
                                         <ul class="space-y-2">

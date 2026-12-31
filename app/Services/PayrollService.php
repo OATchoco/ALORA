@@ -36,7 +36,7 @@ class PayrollService
 
     private const LEAVE_DAYS_KEPT = 14;
 
-    public function __construct(private readonly WorkCalendarService $calendar) {}
+    public function __construct(private readonly WorkCalendarService $calendar, private readonly ActionRiskService $risk) {}
 
     /**
      * The draft that already counts for the month, waiting or approved.
@@ -49,11 +49,11 @@ class PayrollService
     }
 
     /**
-     * @param  array<string, mixed>  $fuzzy
+     * @param  array{value: float, basis: string}  $confidence
      *
      * @throws DomainException when the month cannot be calculated
      */
-    public function createBatch(User $user, Carbon $month, array $fuzzy): ActionRequest
+    public function createBatch(User $user, Carbon $month, array $confidence): ActionRequest
     {
         $start = $month->copy()->startOfMonth();
         $end = $month->copy()->endOfMonth();
@@ -65,11 +65,16 @@ class PayrollService
 
         $rates = $this->ratesFor($end);
 
-        return DB::transaction(function () use ($user, $fuzzy, $start, $end, $period, $rates): ActionRequest {
+        return DB::transaction(function () use ($user, $confidence, $start, $end, $period, $rates): ActionRequest {
             $employees = Employee::where('employment_status', '!=', 'inactive')
                 ->whereDate('hired_at', '<=', $end->toDateString())
                 ->orderBy('employee_code')
                 ->get();
+
+            $claims = $employees->mapWithKeys(fn (Employee $employee) => [$employee->id => $this->unpaidOvertime($employee, $end)]);
+            $amounts = $employees->mapWithKeys(fn (Employee $employee) => [$employee->id => $this->calculate($employee, $start, $end, $claims[$employee->id], $rates)]);
+            $adjustments = $amounts->sum(fn (array $pay) => $pay['overtime_rm'] + $pay['leave_encashment_rm'] + $pay['unpaid_days_rm'] + $pay['late_deduction_rm']);
+            $fuzzy = $this->risk->assess($confidence, $this->risk->payrollImpact($employees->sum(fn (Employee $employee) => $employee->monthlyWages()), $adjustments), 'payroll');
 
             $batch = ActionRequest::create([
                 'requested_by_user_id' => $user->id,
@@ -85,17 +90,16 @@ class PayrollService
                 'payload' => [],
             ]);
 
-            $drafts = $employees->map(function (Employee $employee) use ($batch, $start, $end, $period, $rates): PayrollDraft {
-                $claims = $this->unpaidOvertime($employee, $end);
+            $drafts = $employees->map(function (Employee $employee) use ($batch, $period, $claims, $amounts): PayrollDraft {
                 $draft = PayrollDraft::create([
                     'employee_id' => $employee->id,
                     'action_request_id' => $batch->id,
                     'pay_period' => $period,
                     'period_lock' => $period,
                     'status' => PayrollDraft::PENDING,
-                    ...$this->calculate($employee, $start, $end, $claims, $rates),
+                    ...$amounts[$employee->id],
                 ]);
-                StaffRequest::whereKey($claims->modelKeys())->update(['payroll_draft_id' => $draft->id]);
+                StaffRequest::whereKey($claims[$employee->id]->modelKeys())->update(['payroll_draft_id' => $draft->id]);
 
                 return $draft->setRelation('employee', $employee);
             });
@@ -104,6 +108,8 @@ class PayrollService
                 'pay_period' => $period,
                 'employee_count' => $drafts->count(),
                 'total_net_rm' => round($drafts->sum(fn (PayrollDraft $draft) => (float) $draft->net_salary_rm), 2),
+                'basis' => $fuzzy['basis'],
+                'fuzzy' => $fuzzy,
                 'headers' => self::HEADERS,
                 'rows' => $drafts->map(fn (PayrollDraft $draft) => $this->row($draft))->all(),
             ]]);

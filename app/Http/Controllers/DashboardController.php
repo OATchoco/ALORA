@@ -10,6 +10,9 @@ use App\Models\PolicyDocument;
 use App\Models\Shift;
 use App\Models\StaffRequest;
 use App\Models\User;
+use App\Services\ActionAlertService;
+use App\Services\ActionRollbackService;
+use App\Services\AloraAgentService;
 use App\Services\DailyAttendanceSimulationService;
 use App\Services\PayrollService;
 use App\Services\WorkflowMailService;
@@ -34,12 +37,12 @@ class DashboardController extends Controller
         $isHrAdmin = $user->isHrAdmin();
 
         $pendingQuery = ActionRequest::with(['requestedBy', 'department', 'payrollDrafts.employee'])
-            ->whereIn('status', ['pending_approval', 'pending_hitl'])
+            ->whereIn('status', ActionRequest::PENDING_STATUSES)
             ->orderByDesc('autonomy_tier')
             ->latest();
 
         $recentQuery = ActionRequest::with(['requestedBy', 'reviewedBy', 'department'])
-            ->whereIn('status', ['auto_executed', 'approved', 'rejected'])
+            ->whereIn('status', ['auto_executed', 'approved', 'rejected', ActionRequest::ROLLED_BACK])
             ->latest();
 
         // Managers never see Tier 3 Payroll Drafts (strictly HR Admin clearance)
@@ -227,11 +230,11 @@ class DashboardController extends Controller
         ]);
     }
 
-    public function approve(Request $request, ActionRequest $actionRequest, WorkflowMailService $mailer, PayrollService $payroll): RedirectResponse
+    public function approve(Request $request, ActionRequest $actionRequest, WorkflowMailService $mailer, PayrollService $payroll, AloraAgentService $agent, ActionAlertService $alerts): RedirectResponse
     {
         $user = $request->user();
 
-        if (! in_array($actionRequest->status, ['pending_approval', 'pending_hitl'], true)) {
+        if (! in_array($actionRequest->status, ActionRequest::PENDING_STATUSES, true)) {
             return back()->with('error', 'This action request has already been processed.');
         }
 
@@ -256,6 +259,18 @@ class DashboardController extends Controller
         $validated = $request->validate([
             'review_comment' => ['nullable', 'string', 'max:500'],
         ]);
+
+        if ($actionRequest->isRosterDraft()) {
+            if ($actionRequest->requested_by_user_id === $user->id && ! $user->isHrAdmin()) {
+                return back()->with('error', 'You asked for this change, so an HR Admin has to approve it.');
+            }
+
+            try {
+                $agent->executeDraft($actionRequest, $user);
+            } catch (\DomainException $e) {
+                return back()->with('error', $e->getMessage());
+            }
+        }
 
         $comment = $validated['review_comment'] ?: 'Approved and committed via HITL Dashboard.';
 
@@ -285,6 +300,7 @@ class DashboardController extends Controller
             ]);
         });
 
+        $alerts->decided($actionRequest);
         $mailNote = '';
         if ($actionRequest->action_type === 'attendance_anomaly_report') {
             $emailLog = $mailer->dispatchCoachingApprovedEmail($actionRequest->fresh(), $user);
@@ -296,11 +312,11 @@ class DashboardController extends Controller
         return back()->with('status', "Action #{$actionRequest->id} approved & committed successfully.{$mailNote}");
     }
 
-    public function reject(Request $request, ActionRequest $actionRequest, PayrollService $payroll): RedirectResponse
+    public function reject(Request $request, ActionRequest $actionRequest, PayrollService $payroll, ActionAlertService $alerts): RedirectResponse
     {
         $user = $request->user();
 
-        if (! in_array($actionRequest->status, ['pending_approval', 'pending_hitl'], true)) {
+        if (! in_array($actionRequest->status, ActionRequest::PENDING_STATUSES, true)) {
             return back()->with('error', 'This action request has already been processed.');
         }
 
@@ -338,12 +354,25 @@ class DashboardController extends Controller
             ]);
         });
 
+        $alerts->decided($actionRequest);
+
         return back()->with('status', "Action #{$actionRequest->id} rejected with comment.");
+    }
+
+    public function rollback(Request $request, ActionRequest $actionRequest, ActionRollbackService $rollback): RedirectResponse
+    {
+        try {
+            $rollback->rollBack($actionRequest, $request->user());
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', "Action #{$actionRequest->id} rolled back. The records are as they were before it.");
     }
 
     public function destroyAction(Request $request, ActionRequest $actionRequest): RedirectResponse
     {
-        if (in_array($actionRequest->status, ['pending_approval', 'pending_hitl'], true)) {
+        if (in_array($actionRequest->status, ActionRequest::PENDING_STATUSES, true)) {
             return back()->with('error', 'Approve or reject pending HITL actions before removing them from history.');
         }
 

@@ -7,9 +7,9 @@ class MamdaniFuzzyService
     /**
      * Evaluate a deterministic Mamdani fuzzy inference system for HR agent autonomy.
      *
-     * @param  float  $intentConfidence     0.0 - 1.0 (higher = clearer intent)
-     * @param  float  $impactMagnitude      0 - 100 (higher = bigger operational/financial impact)
-     * @param  float  $dataSensitivity      0 - 100 (higher = PII/payroll/confidential data)
+     * @param  float  $intentConfidence  0.0 - 1.0 (higher = clearer intent)
+     * @param  float  $impactMagnitude  0 - 100 (higher = bigger operational/financial impact)
+     * @param  float  $dataSensitivity  0 - 100 (higher = PII/payroll/confidential data)
      * @param  float  $actionReversibility  0 - 100 (higher = easier to undo/reverse)
      * @return array{
      *     inputs: array<string, float>,
@@ -175,14 +175,14 @@ class MamdaniFuzzyService
             }
         }
 
-        // Safety fallback if no rule fired
+        // Fail closed: without a rule, a person has to decide
         if (empty($firedRules)) {
-            $aggregated['medium'] = 0.5;
+            $aggregated['high'] = 1.0;
             $firedRules[] = [
                 'id' => 'R-SAFE',
-                'rule' => 'DEFAULT SAFETY RULE: Uncertain boundary conditions -> Risk is MEDIUM',
-                'consequent' => 'MEDIUM',
-                'firing_strength' => 0.5,
+                'rule' => 'DEFAULT SAFETY RULE: No rule covers this case -> Risk is HIGH',
+                'consequent' => 'HIGH',
+                'firing_strength' => 1.0,
             ];
         }
 
@@ -200,7 +200,7 @@ class MamdaniFuzzyService
             $denominator += $muOut;
         }
 
-        $riskScore = $denominator > 0.0 ? round($numerator / $denominator, 2) : 50.0;
+        $riskScore = $denominator > 0.0 ? round($numerator / $denominator, 2) : 100.0;
 
         // 4. Map crisp risk score to 3 Autonomy Tiers
         if ($riskScore < 30.0) {

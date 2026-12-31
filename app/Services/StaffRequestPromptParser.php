@@ -122,6 +122,25 @@ class StaffRequestPromptParser
         return array_values(array_filter(array_map(fn (array $m) => $this->toDate($m), $matches)));
     }
 
+    /**
+     * How many different employees the text could mean. A full name or code counts as one person.
+     */
+    public function countNamedEmployees(string $text): int
+    {
+        $text = mb_strtolower($text);
+        $employees = Employee::all();
+        $exact = $employees->filter(fn (Employee $employee) => str_contains($text, mb_strtolower($employee->full_name)) || str_contains($text, mb_strtolower($employee->employee_code)));
+
+        if ($exact->isNotEmpty()) {
+            return $exact->count();
+        }
+
+        $named = $employees->filter(fn (Employee $employee) => collect(preg_split('/\s+/', mb_strtolower($employee->full_name)))
+            ->contains(fn (string $word) => strlen($word) >= 4 && ! in_array($word, ['binti', 'encik', 'puan'], true) && preg_match('/\b'.preg_quote($word, '/').'\b/', $text) === 1));
+
+        return max(1, $named->count());
+    }
+
     public function findEmployee(string $text, ?int $exceptId = null): ?Employee
     {
         $text = mb_strtolower($text);

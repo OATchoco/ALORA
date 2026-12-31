@@ -19,8 +19,22 @@ use Illuminate\Validation\ValidationException;
 
 class AloraAgentService
 {
+    /** POL-ATT-02: arrivals more than 15 minutes late, within a 14-day rolling window. */
+    private const LATE_MINUTES_ALLOWED = 15;
+
+    private const LATE_WINDOW_DAYS = 14;
+
+    private const MONTH_NAMES = '\b(january|february|march|april|may|june|july|august|september|october|november|december)\b';
+
+    private bool $isReadByGemini = false;
+
+    /** Set while an approved draft is being carried out. */
+    private ?ActionRequest $approvedDraft = null;
+
     public function __construct(
-        private readonly MamdaniFuzzyService $fuzzy,
+        private readonly ActionRiskService $risk,
+        private readonly ActionRollbackService $rollback,
+        private readonly ActionAlertService $alerts,
         private readonly DailyAttendanceSimulationService $attendanceSim,
         private readonly StaffRequestService $staffRequests,
         private readonly StaffRequestPromptParser $requestParser,
@@ -37,6 +51,7 @@ class AloraAgentService
     {
         // Gemini reads free wording. The rules below take over when it is not set up or does not answer.
         $fields = $this->gemini->understand($prompt);
+        $this->isReadByGemini = $fields !== null;
 
         return [
             ...($fields ? $this->routeFields($user, $prompt, $fields) : $this->routeByRules($user, $prompt)),
@@ -177,16 +192,12 @@ class AloraAgentService
             $employees = Employee::with('department')->orderBy('employee_code')->take(5)->get();
         }
 
-        $fuzzy = $this->fuzzy->evaluate(0.95, 15, 25, 95);
-
         AuditLog::create([
             'user_id' => $user->id,
             'event_type' => 'qa_allowed',
             'user_role' => $user->role,
             'intent' => 'salary_lookup',
             'rbac_scope_checked' => $scopeChecked,
-            'risk_score' => $fuzzy['risk_score'],
-            'autonomy_tier' => $fuzzy['autonomy_tier'],
             'status' => 'allowed',
             'prompt_text' => $prompt,
             'details' => 'HR Admin retrieved confidential compensation details for '.$employees->count().' employee(s).',
@@ -198,7 +209,7 @@ class AloraAgentService
             'intent' => 'salary_lookup',
             'rbac_scope_checked' => $scopeChecked,
             'rbac_allowed' => true,
-            'fuzzy' => $fuzzy,
+            'fuzzy' => null,
             'message' => 'Pre-Retrieval RBAC Verified (HR Admin). Retrieved confidential compensation record(s) from MySQL:',
             'table' => [
                 'headers' => ['Code', 'Employee', 'Department', 'Position', 'Base Salary (RM)', 'Allowance (RM)'],
@@ -250,17 +261,19 @@ class AloraAgentService
 
         $this->attendanceSim->syncIfDue();
 
-        $department = $this->resolveDepartment($normalized) ?? Department::where('code', 'OPS')->firstOrFail();
+        $department = $this->departmentFor($user, $normalized);
+
+        if (! $department) {
+            return $this->plainReply('shift_scheduling', $scopeChecked, 'Which department is this for: '.Department::orderBy('name')->pluck('name')->join(', ', ' or ').'?');
+        }
+
         $employees = Employee::where('department_id', $department->id)->orderBy('employee_code')->get();
 
-        // Low risk, high confidence, low sensitivity, high reversibility -> Tier 1 (0-29)
-        $fuzzy = $this->fuzzy->evaluate(0.94, 18, 15, 92);
-
-        $nextMonday = Carbon::now()->next(Carbon::MONDAY);
+        $nextMonday = Carbon::parse($this->approvedDraft?->payload['draft']['from'] ?? Carbon::now()->next(Carbon::MONDAY)->toDateString());
         $createdRows = [];
         $shiftCount = 0;
 
-        $actionRequest = DB::transaction(function () use ($user, $department, $employees, $fuzzy, $nextMonday, &$createdRows, &$shiftCount, $prompt) {
+        $outcome = $this->carryOut($user, $prompt, $normalized, 'shift_scheduling', $scopeChecked, $department, $nextMonday, $nextMonday->copy()->addDays(4), null, function () use ($user, $department, $employees, $nextMonday, &$createdRows, &$shiftCount): array {
             for ($day = 0; $day < 5; $day++) {
                 $date = $nextMonday->copy()->addDays($day);
                 $dayShifts = $this->assignDayShifts($department, $date->toDateString(), $user, $day);
@@ -278,63 +291,215 @@ class AloraAgentService
                 }
             }
 
-            $req = ActionRequest::create([
-                'requested_by_user_id' => $user->id,
-                'department_id' => $department->id,
-                'action_type' => 'shift_scheduling',
+            return [
                 'title' => "Weekly Shift Roster — {$department->name} (Week of {$nextMonday->format('d M Y')})",
-                'summary' => 'Auto-scheduled '.$shiftCount." weekday shifts across {$employees->count()} {$department->name} staff with 60-minute statutory breaks.",
-                'risk_score' => $fuzzy['risk_score'],
-                'autonomy_tier' => $fuzzy['autonomy_tier'],
-                'tier_label' => $fuzzy['tier_label'],
-                'status' => 'auto_executed',
-                'fuzzy_inputs' => $fuzzy['inputs'],
-                'fuzzy_trace' => $fuzzy['fired_rules'],
+                'summary' => "{$shiftCount} weekday shifts across {$employees->count()} {$department->name} staff with 60-minute statutory breaks.",
+                'headers' => ['Code', 'Employee', 'Start Date', 'Shift', 'Hours', 'Break'],
+                'rows' => $createdRows,
                 'payload' => [
                     'department' => $department->name,
                     'week_start' => $nextMonday->toDateString(),
                     'shifts_committed' => $shiftCount,
-                    'preview' => $createdRows,
                 ],
-                'reviewed_by_user_id' => $user->id,
-                'reviewed_at' => now(),
-                'review_comment' => 'Auto-executed under Tier 1 Fuzzy Autonomy.',
+            ];
+        }, fn (int $added, int $changed) => [
+            'confidence' => $this->risk->confidence(
+                $prompt,
+                'roster',
+                [
+                    'department' => $this->resolveDepartment($normalized) !== null,
+                    'week' => preg_match('/\bnext week|\b(minggu|pekan) (depan|hadapan)/', $normalized) === 1,
+                ],
+                1,
+                $this->isReadByGemini,
+                // Only next week's roster can be generated
+                preg_match('/\bthis week\b|\bminggu ini\b/', $normalized) === 1
+            ),
+            'impact' => $this->risk->rosterImpact($added, $changed),
+            'category' => 'roster',
+        ]);
+
+        return [
+            ...$this->outcomeReply($outcome, $scopeChecked, "Scheduled {$shiftCount} weekday shifts for {$department->name} (week starting {$nextMonday->format('d M Y')}). Sample Monday assignments:"),
+            'citations' => ['POL-SHIFT-01 (Standard Shift & Break Guidelines)'],
+            'roster_week' => $nextMonday->toDateString(),
+            'roster_label' => "Open Next Week's Roster Board",
+        ];
+    }
+
+    /**
+     * Try a roster change, score what it really changes, then keep it or turn it into a draft for approval.
+     *
+     * @param  \Closure(): array<string, mixed>  $apply  makes the change and describes it
+     * @param  \Closure(int, int): array<string, mixed>  $inputs  fuzzy inputs from the shifts added and changed
+     * @return array{action: ActionRequest, fuzzy: array<string, mixed>, is_done: bool}
+     */
+    private function carryOut(User $user, string $prompt, string $normalized, string $intent, string $scopeChecked, Department $department, Carbon $from, Carbon $to, ?Employee $employee, \Closure $apply, \Closure $inputs): array
+    {
+        $outcome = DB::transaction(function () use ($user, $prompt, $normalized, $intent, $scopeChecked, $department, $from, $to, $employee, $apply, $inputs): array {
+            // One roster action at a time for each department, so the snapshot stays correct
+            Department::whereKey($department->id)->lockForUpdate()->first();
+            $draft = $this->approvedDraft;
+
+            if ($draft && ! ActionRequest::whereKey($draft->id)->whereIn('status', ActionRequest::PENDING_STATUSES)->lockForUpdate()->exists()) {
+                throw new \DomainException('This action request has already been processed.');
+            }
+
+            $before = $this->rollback->capture($department, $from, $to, $employee);
+            DB::beginTransaction();
+
+            try {
+                $result = $apply();
+                $changes = $this->rollback->changes($before, $this->rollback->capture($department, $from, $to, $employee));
+                $added = count(array_filter($changes['shifts'], fn (array $change) => $change['before'] === null));
+                $fuzzy = $this->risk->assess(...[
+                    ...$inputs($added, count($changes['shifts']) - $added),
+                    'reversibility' => $this->risk->rosterReversibility($from),
+                ]);
+                $isDone = $draft !== null || $fuzzy['autonomy_tier'] === 1;
+                $isDone ? DB::commit() : DB::rollBack();
+            } catch (\Throwable $e) {
+                DB::rollBack();
+
+                throw $e;
+            }
+
+            $snapshot = ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'changes' => $changes];
+
+            if ($draft) {
+                $draft->update(['status' => 'approved', 'snapshot' => $snapshot, 'payload' => [...$draft->payload, ...$result['payload'], 'rows' => $result['rows']]]);
+
+                return ['action' => $draft, 'fuzzy' => $fuzzy, 'is_done' => true];
+            }
+
+            $isEscalated = $fuzzy['autonomy_tier'] === 3;
+            $action = ActionRequest::create([
+                'requested_by_user_id' => $user->id,
+                'department_id' => $department->id,
+                'action_type' => $intent,
+                'title' => $result['title'],
+                'summary' => ($isDone ? 'Executed automatically: ' : 'Not carried out yet: ').$result['summary'],
+                'risk_score' => $fuzzy['risk_score'],
+                'autonomy_tier' => $fuzzy['autonomy_tier'],
+                'tier_label' => $fuzzy['tier_label'],
+                'status' => $isDone ? 'auto_executed' : ($isEscalated ? 'pending_hitl' : 'pending_approval'),
+                'fuzzy_inputs' => $fuzzy['inputs'],
+                'fuzzy_trace' => $fuzzy['fired_rules'],
+                'payload' => [
+                    ...$result['payload'],
+                    'headers' => $result['headers'],
+                    'rows' => $result['rows'],
+                    'basis' => $fuzzy['basis'],
+                    // Fixed now, because "next week" means another week by the time of approval
+                    'draft' => $isDone ? null : ['prompt' => $prompt, 'normalized' => $normalized, 'from' => $from->toDateString(), 'employee_id' => $employee?->id],
+                ],
+                'snapshot' => $isDone ? $snapshot : null,
+                'reviewed_by_user_id' => $isDone ? $user->id : null,
+                'reviewed_at' => $isDone ? now() : null,
+                'review_comment' => $isDone ? 'Auto-executed under Tier 1 Fuzzy Autonomy.' : null,
             ]);
 
             AuditLog::create([
                 'user_id' => $user->id,
-                'action_request_id' => $req->id,
-                'event_type' => 'tier1_auto_executed',
+                'action_request_id' => $action->id,
+                'event_type' => $isDone ? 'tier1_auto_executed' : ($isEscalated ? 'tier3_hitl_escalated' : 'tier2_draft_created'),
                 'user_role' => $user->role,
-                'intent' => 'shift_scheduling',
-                'rbac_scope_checked' => 'manager / hr_admin (Shift Scheduling)',
+                'intent' => $intent,
+                'rbac_scope_checked' => $scopeChecked,
                 'risk_score' => $fuzzy['risk_score'],
                 'autonomy_tier' => $fuzzy['autonomy_tier'],
-                'status' => 'executed',
+                'status' => $isDone ? 'executed' : 'pending',
                 'prompt_text' => $prompt,
-                'details' => "Tier 1 Auto-Executed: Committed {$shiftCount} shifts for {$department->name} to `shifts` table.",
-                'metadata' => ['department_id' => $department->id, 'shifts_count' => $shiftCount],
+                'details' => ($isDone ? 'Tier 1 Auto-Executed: ' : "Tier {$fuzzy['autonomy_tier']} draft, nothing changed yet: ").$result['summary'],
+                'metadata' => $result['payload'],
             ]);
 
-            return $req;
+            return ['action' => $action, 'fuzzy' => $fuzzy, 'is_done' => $isDone];
         });
 
+        if (! $outcome['is_done']) {
+            $this->alerts->waitingForReview($outcome['action']);
+        }
+
+        return $outcome;
+    }
+
+    /**
+     * @param  array{action: ActionRequest, fuzzy: array<string, mixed>, is_done: bool}  $outcome
+     * @return array<string, mixed>
+     */
+    private function outcomeReply(array $outcome, string $scopeChecked, string $doneMessage): array
+    {
+        ['action' => $action, 'fuzzy' => $fuzzy, 'is_done' => $isDone] = $outcome;
+        $tier = $fuzzy['autonomy_tier'];
+
         return [
-            'status' => 'tier1_auto_executed',
-            'intent' => 'shift_scheduling',
+            'status' => $isDone ? 'tier1_auto_executed' : ($tier === 3 ? 'tier3_hitl_escalated' : 'tier2_draft_created'),
+            'intent' => $action->action_type,
             'rbac_scope_checked' => $scopeChecked,
             'rbac_allowed' => true,
             'fuzzy' => $fuzzy,
-            'message' => "Tier 1 Autonomous Execution Complete: Scheduled {$shiftCount} weekday shifts for {$department->name} (week starting {$nextMonday->format('d M Y')}) and committed directly to MySQL shifts table. Sample Monday assignments:",
-            'table' => [
-                'headers' => ['Code', 'Employee', 'Start Date', 'Shift', 'Hours', 'Break'],
-                'rows' => $createdRows,
-            ],
-            'citations' => ['POL-SHIFT-01 (Standard Shift & Break Guidelines)'],
-            'action_request_id' => $actionRequest->id,
-            'roster_week' => $nextMonday->toDateString(),
-            'roster_label' => "Open Next Week's Roster Board",
+            'message' => $isDone
+                ? "Tier 1 Autonomous Execution Complete: {$doneMessage}"
+                : 'Nothing has changed yet. This needs '.($tier === 3 ? 'an HR Admin' : 'approval')." first (Action #{$action->id}, risk {$fuzzy['risk_score']}/100).\nIntent: {$fuzzy['basis']['intent_confidence']}.\nImpact: {$fuzzy['basis']['impact_magnitude']}.\nThis is what will change after approval:",
+            'table' => ['headers' => $action->payload['headers'], 'rows' => $action->payload['rows']],
+            'action_request_id' => $action->id,
         ];
+    }
+
+    /**
+     * Carry out a draft that a reviewer has just approved. The role and team checks run again for the reviewer.
+     *
+     * @throws \DomainException when it can no longer be carried out
+     */
+    public function executeDraft(ActionRequest $action, User $reviewer): void
+    {
+        $draft = $action->payload['draft'];
+
+        if ($draft['from'] < today()->toDateString()) {
+            throw new \DomainException('The date of this draft has passed. Reject it and ask again.');
+        }
+
+        $this->approvedDraft = $action;
+
+        try {
+            $reply = match ($action->action_type) {
+                'shift_scheduling' => $this->handleShiftSchedulingAction($reviewer, $draft['prompt'], $draft['normalized']),
+                'leave_and_reschedule' => $this->handleLeaveAndRescheduleAction($reviewer, $draft['prompt'], $draft['normalized']),
+                'leave_cancel_and_reschedule' => $this->handleCancelLeaveAndRescheduleAction($reviewer, $draft['prompt'], $draft['normalized']),
+            };
+        } finally {
+            $this->approvedDraft = null;
+        }
+
+        if ($action->fresh()->status !== 'approved') {
+            throw new \DomainException($reply['message']);
+        }
+    }
+
+    /**
+     * The employee and date of the draft being approved, or what the message says.
+     *
+     * @return array{Employee|null, Carbon|null}
+     */
+    private function employeeAndDate(string $normalized): array
+    {
+        if ($draft = $this->approvedDraft?->payload['draft']) {
+            return [Employee::with('department')->find($draft['employee_id']), Carbon::parse($draft['from'])];
+        }
+
+        return [$this->requestParser->findEmployee($normalized), $this->requestParser->dates($normalized)[0] ?? null];
+    }
+
+    /**
+     * @return array{value: float, basis: string}
+     */
+    private function leaveConfidence(string $prompt, string $normalized): array
+    {
+        $dates = array_unique(array_map(fn (Carbon $date) => $date->toDateString(), $this->requestParser->dates($normalized)));
+
+        // Only one day can be handled at a time, so a second date makes the message unclear
+        return $this->risk->confidence($prompt, 'roster', ['employee' => true, 'date' => true], $this->requestParser->countNamedEmployees($normalized), $this->isReadByGemini, count($dates) > 1);
     }
 
     /**
@@ -369,8 +534,7 @@ class AloraAgentService
             ];
         }
 
-        $employee = $this->requestParser->findEmployee($normalized);
-        $targetDate = $this->requestParser->dates($normalized)[0] ?? null;
+        [$employee, $targetDate] = $this->employeeAndDate($normalized);
 
         if (! $employee || ! $targetDate) {
             return [
@@ -378,7 +542,7 @@ class AloraAgentService
                 'intent' => 'leave_and_reschedule',
                 'rbac_scope_checked' => $scopeChecked,
                 'rbac_allowed' => true,
-                'fuzzy' => $this->fuzzy->evaluate(0.45, 20, 15, 90),
+                'fuzzy' => null,
                 'message' => 'I could not identify both the employee and the exact date to reschedule. Please specify both, for example: "On '.today()->addWeek()->format('j F Y').' Tan Wei Ming will take an annual leave, redo the scheduling for that day".',
                 'table' => null,
                 'citations' => ['POL-SHIFT-01 (Standard Shift & Break Guidelines)', 'POL-AL-01 (Annual & Medical Leave Policy)'],
@@ -394,9 +558,6 @@ class AloraAgentService
         $balanceCol = $leaveType === 'medical' ? 'medical_leave_balance' : 'annual_leave_balance';
         $leaveLabel = $leaveType === 'medical' ? 'Medical Leave' : 'Annual Leave';
         $dateStr = $targetDate->toDateString();
-
-        // High confidence, single-day localized impact, low sensitivity, high reversibility -> Tier 1 Auto
-        $fuzzy = $this->fuzzy->evaluate(0.93, 22, 20, 88);
 
         $existingLog = AttendanceLog::where('employee_id', $employee->id)
             ->whereDate('attendance_date', $dateStr)
@@ -414,7 +575,7 @@ class AloraAgentService
                 'intent' => 'leave_and_reschedule',
                 'rbac_scope_checked' => $scopeChecked,
                 'rbac_allowed' => true,
-                'fuzzy' => $fuzzy,
+                'fuzzy' => null,
                 'message' => "Cannot record {$leaveLabel} for {$employee->full_name} ({$employee->employee_code}) on {$targetDate->format('D, d M Y')}: remaining {$leaveLabel} balance is 0 days.",
                 'table' => null,
                 'citations' => ['POL-AL-01 (Annual & Medical Leave Policy)'],
@@ -428,24 +589,7 @@ class AloraAgentService
         $scheduleRows = [];
         $rebalancedCount = 0;
 
-        $actionRequest = DB::transaction(function () use (
-            $user,
-            $employee,
-            $department,
-            $targetDate,
-            $dateStr,
-            $leaveType,
-            $leaveLabel,
-            $balanceCol,
-            $alreadyOnLeave,
-            $existingLog,
-            $balanceBefore,
-            $balanceAfter,
-            $fuzzy,
-            $prompt,
-            &$scheduleRows,
-            &$rebalancedCount
-        ) {
+        $outcome = $this->carryOut($user, $prompt, $normalized, 'leave_and_reschedule', $scopeChecked, $department, $targetDate, $targetDate, $employee, function () use ($user, $employee, $department, $targetDate, $dateStr, $leaveType, $leaveLabel, $balanceCol, $alreadyOnLeave, $existingLog, $balanceBefore, $balanceAfter, &$scheduleRows, &$rebalancedCount): array {
             if (! $alreadyOnLeave) {
                 $employee->update([$balanceCol => $balanceAfter]);
             }
@@ -498,18 +642,11 @@ class AloraAgentService
                 ];
             }
 
-            $req = ActionRequest::create([
-                'requested_by_user_id' => $user->id,
-                'department_id' => $department->id,
-                'action_type' => 'leave_and_reschedule',
+            return [
                 'title' => "{$leaveLabel} & Shift Rebalance — {$employee->full_name} ({$targetDate->format('d M Y')})",
-                'summary' => "Recorded {$leaveLabel} for {$employee->full_name} on {$targetDate->format('D, d M Y')} (balance {$balanceBefore}→{$balanceAfter} days), removed their shift, and rebalanced {$rebalancedCount} {$department->name} staff.",
-                'risk_score' => $fuzzy['risk_score'],
-                'autonomy_tier' => $fuzzy['autonomy_tier'],
-                'tier_label' => $fuzzy['tier_label'],
-                'status' => 'auto_executed',
-                'fuzzy_inputs' => $fuzzy['inputs'],
-                'fuzzy_trace' => $fuzzy['fired_rules'],
+                'summary' => "{$leaveLabel} for {$employee->full_name} on {$targetDate->format('D, d M Y')} (balance {$balanceBefore}→{$balanceAfter} days), their shift removed, and {$rebalancedCount} {$department->name} staff rebalanced.",
+                'headers' => ['Code', 'Employee', 'Assignment', 'Hours', 'Leave / Net', 'Action Taken'],
+                'rows' => $scheduleRows,
                 'payload' => [
                     'employee_code' => $employee->employee_code,
                     'employee_name' => $employee->full_name,
@@ -519,54 +656,21 @@ class AloraAgentService
                     'balance_before' => $balanceBefore,
                     'balance_after' => $balanceAfter,
                     'rebalanced_staff_count' => $rebalancedCount,
-                    'preview' => $scheduleRows,
                 ],
-                'reviewed_by_user_id' => $user->id,
-                'reviewed_at' => now(),
-                'review_comment' => 'Auto-executed under Tier 1 Fuzzy Autonomy.',
-            ]);
-
-            AuditLog::create([
-                'user_id' => $user->id,
-                'action_request_id' => $req->id,
-                'event_type' => 'tier1_auto_executed',
-                'user_role' => $user->role,
-                'intent' => 'leave_and_reschedule',
-                'rbac_scope_checked' => 'manager / hr_admin (Leave & Shift Reschedule)',
-                'risk_score' => $fuzzy['risk_score'],
-                'autonomy_tier' => $fuzzy['autonomy_tier'],
-                'status' => 'executed',
-                'prompt_text' => $prompt,
-                'details' => "Tier 1 Auto-Executed: Logged {$leaveLabel} for {$employee->full_name} ({$employee->employee_code}) on {$dateStr} ({$balanceBefore}→{$balanceAfter} days) and rebalanced {$rebalancedCount} {$department->name} shifts.",
-                'metadata' => [
-                    'employee_id' => $employee->id,
-                    'target_date' => $dateStr,
-                    'leave_type' => $leaveType,
-                    'balance_before' => $balanceBefore,
-                    'balance_after' => $balanceAfter,
-                ],
-            ]);
-
-            return $req;
-        });
+            ];
+        }, fn (int $added, int $changed) => [
+            'confidence' => $this->leaveConfidence($prompt, $normalized),
+            'impact' => $this->risk->rosterImpact($added, $changed, ...$this->teamAway($department, $dateStr)),
+            'category' => $leaveType === 'medical' ? 'medical_leave' : 'annual_leave',
+        ]);
 
         $deductionNote = $alreadyOnLeave
             ? "{$employee->full_name} was already marked on leave for {$targetDate->format('D, d M Y')}, so leave balance stayed at {$balanceAfter} days (no double deduction)."
             : "{$leaveLabel} balance updated from {$balanceBefore} → {$balanceAfter} days.";
 
         return [
-            'status' => 'tier1_auto_executed',
-            'intent' => 'leave_and_reschedule',
-            'rbac_scope_checked' => $scopeChecked,
-            'rbac_allowed' => true,
-            'fuzzy' => $fuzzy,
-            'message' => "Tier 1 Autonomous Execution Complete: Recorded {$leaveLabel} for {$employee->full_name} ({$employee->employee_code}) on {$targetDate->format('D, d M Y')}, removed their shift, and rebalanced {$rebalancedCount} remaining {$department->name} staff across Morning & Afternoon coverage.\n{$deductionNote}",
-            'table' => [
-                'headers' => ['Code', 'Employee', 'Assignment', 'Hours', 'Leave / Net', 'Action Taken'],
-                'rows' => $scheduleRows,
-            ],
+            ...$this->outcomeReply($outcome, $scopeChecked, "Recorded {$leaveLabel} for {$employee->full_name} ({$employee->employee_code}) on {$targetDate->format('D, d M Y')}, removed their shift, and rebalanced {$rebalancedCount} remaining {$department->name} staff across Morning & Afternoon coverage.\n{$deductionNote}"),
             'citations' => ['POL-AL-01 (Annual & Medical Leave Policy)', 'POL-SHIFT-01 (Standard Shift & Break Guidelines)'],
-            'action_request_id' => $actionRequest->id,
             'roster_week' => $targetDate->copy()->startOfWeek(Carbon::MONDAY)->toDateString(),
             'roster_label' => 'Open '.$targetDate->format('d M').' Roster Board',
         ];
@@ -604,8 +708,7 @@ class AloraAgentService
             ];
         }
 
-        $employee = $this->requestParser->findEmployee($normalized);
-        $targetDate = $this->requestParser->dates($normalized)[0] ?? null;
+        [$employee, $targetDate] = $this->employeeAndDate($normalized);
 
         if (! $employee || ! $targetDate) {
             return [
@@ -613,7 +716,7 @@ class AloraAgentService
                 'intent' => 'leave_cancel_and_reschedule',
                 'rbac_scope_checked' => $scopeChecked,
                 'rbac_allowed' => true,
-                'fuzzy' => $this->fuzzy->evaluate(0.45, 20, 15, 90),
+                'fuzzy' => null,
                 'message' => 'Please specify both the employee and the date to cancel leave for, e.g.: "Cancel the leave for Tan Wei Ming on '.today()->addWeek()->format('j F Y').' and reschedule the shift".',
                 'table' => null,
                 'citations' => ['POL-AL-01 (Annual & Medical Leave Policy)'],
@@ -631,8 +734,6 @@ class AloraAgentService
             ->where('status', 'on_leave')
             ->first();
 
-        $fuzzy = $this->fuzzy->evaluate(0.94, 20, 18, 90);
-
         if (! $existingLeave) {
             AuditLog::create([
                 'user_id' => $user->id,
@@ -640,8 +741,6 @@ class AloraAgentService
                 'user_role' => $user->role,
                 'intent' => 'leave_cancel_and_reschedule',
                 'rbac_scope_checked' => $scopeChecked,
-                'risk_score' => $fuzzy['risk_score'],
-                'autonomy_tier' => $fuzzy['autonomy_tier'],
                 'status' => 'allowed',
                 'prompt_text' => $prompt,
                 'details' => "No active on_leave record found for {$employee->full_name} on {$dateStr}; balance unchanged.",
@@ -652,7 +751,7 @@ class AloraAgentService
                 'intent' => 'leave_cancel_and_reschedule',
                 'rbac_scope_checked' => $scopeChecked,
                 'rbac_allowed' => true,
-                'fuzzy' => $fuzzy,
+                'fuzzy' => null,
                 'message' => "No active leave record was found for {$employee->full_name} ({$employee->employee_code}) on {$targetDate->format('D, d M Y')}. Their Annual Leave balance remains unchanged at {$employee->annual_leave_balance} days (no duplicate refund applied).",
                 'table' => null,
                 'citations' => ['POL-AL-01 (Annual & Medical Leave Policy)'],
@@ -676,23 +775,7 @@ class AloraAgentService
         $scheduleRows = [];
         $rescheduledCount = 0;
 
-        $actionRequest = DB::transaction(function () use (
-            $user,
-            $employee,
-            $department,
-            $existingLeave,
-            $targetDate,
-            $dateStr,
-            $leaveType,
-            $leaveLabel,
-            $balanceCol,
-            $balanceBefore,
-            $balanceAfter,
-            $fuzzy,
-            $prompt,
-            &$scheduleRows,
-            &$rescheduledCount
-        ) {
+        $outcome = $this->carryOut($user, $prompt, $normalized, 'leave_cancel_and_reschedule', $scopeChecked, $department, $targetDate, $targetDate, $employee, function () use ($user, $employee, $department, $existingLeave, $targetDate, $dateStr, $leaveType, $leaveLabel, $balanceCol, $balanceBefore, $balanceAfter, &$scheduleRows, &$rescheduledCount): array {
             // 1. Add the leave day back (unpaid leave never used one)
             $employee->update([$balanceCol => $balanceAfter]);
 
@@ -715,18 +798,11 @@ class AloraAgentService
                 ];
             }
 
-            $req = ActionRequest::create([
-                'requested_by_user_id' => $user->id,
-                'department_id' => $department->id,
-                'action_type' => 'leave_cancel_and_reschedule',
+            return [
                 'title' => "Cancel {$leaveLabel} & Reschedule — {$employee->full_name} ({$targetDate->format('d M Y')})",
-                'summary' => "Cancelled {$leaveLabel} for {$employee->full_name} on {$targetDate->format('D, d M Y')}, restored balance ({$balanceBefore}→{$balanceAfter} days), and rescheduled {$rescheduledCount} {$department->name} staff.",
-                'risk_score' => $fuzzy['risk_score'],
-                'autonomy_tier' => $fuzzy['autonomy_tier'],
-                'tier_label' => $fuzzy['tier_label'],
-                'status' => 'auto_executed',
-                'fuzzy_inputs' => $fuzzy['inputs'],
-                'fuzzy_trace' => $fuzzy['fired_rules'],
+                'summary' => "{$leaveLabel} for {$employee->full_name} on {$targetDate->format('D, d M Y')} cancelled (balance {$balanceBefore}→{$balanceAfter} days), and {$rescheduledCount} {$department->name} staff rescheduled.",
+                'headers' => ['Code', 'Employee', 'Assignment', 'Hours', 'Leave / Net', 'Action Taken'],
+                'rows' => $scheduleRows,
                 'payload' => [
                     'employee_code' => $employee->employee_code,
                     'employee_name' => $employee->full_name,
@@ -736,50 +812,17 @@ class AloraAgentService
                     'balance_before' => $balanceBefore,
                     'balance_after' => $balanceAfter,
                     'rescheduled_staff_count' => $rescheduledCount,
-                    'preview' => $scheduleRows,
                 ],
-                'reviewed_by_user_id' => $user->id,
-                'reviewed_at' => now(),
-                'review_comment' => 'Auto-executed under Tier 1 Fuzzy Autonomy.',
-            ]);
-
-            AuditLog::create([
-                'user_id' => $user->id,
-                'action_request_id' => $req->id,
-                'event_type' => 'tier1_auto_executed',
-                'user_role' => $user->role,
-                'intent' => 'leave_cancel_and_reschedule',
-                'rbac_scope_checked' => 'manager / hr_admin (Leave Cancel & Reschedule)',
-                'risk_score' => $fuzzy['risk_score'],
-                'autonomy_tier' => $fuzzy['autonomy_tier'],
-                'status' => 'executed',
-                'prompt_text' => $prompt,
-                'details' => "Tier 1 Auto-Executed: Cancelled {$leaveLabel} for {$employee->full_name} ({$employee->employee_code}) on {$dateStr}, restored balance {$balanceBefore}→{$balanceAfter} days, and rescheduled {$rescheduledCount} {$department->name} shifts.",
-                'metadata' => [
-                    'employee_id' => $employee->id,
-                    'target_date' => $dateStr,
-                    'leave_type' => $leaveType,
-                    'balance_before' => $balanceBefore,
-                    'balance_after' => $balanceAfter,
-                ],
-            ]);
-
-            return $req;
-        });
+            ];
+        }, fn (int $added, int $changed) => [
+            'confidence' => $this->leaveConfidence($prompt, $normalized),
+            'impact' => $this->risk->rosterImpact($added, $changed),
+            'category' => $leaveType === 'medical' ? 'medical_leave' : 'annual_leave',
+        ]);
 
         return [
-            'status' => 'tier1_auto_executed',
-            'intent' => 'leave_cancel_and_reschedule',
-            'rbac_scope_checked' => $scopeChecked,
-            'rbac_allowed' => true,
-            'fuzzy' => $fuzzy,
-            'message' => "Tier 1 Autonomous Execution Complete: Cancelled {$leaveLabel} for {$employee->full_name} ({$employee->employee_code}) on {$targetDate->format('D, d M Y')}, ".($refundDays ? "added 1 day back to the balance ({$balanceBefore} → {$balanceAfter} days)" : 'left the balance unchanged (unpaid leave)').", and rescheduled {$rescheduledCount} {$department->name} staff for full shift coverage.",
-            'table' => [
-                'headers' => ['Code', 'Employee', 'Assignment', 'Hours', 'Leave / Net', 'Action Taken'],
-                'rows' => $scheduleRows,
-            ],
+            ...$this->outcomeReply($outcome, $scopeChecked, "Cancelled {$leaveLabel} for {$employee->full_name} ({$employee->employee_code}) on {$targetDate->format('D, d M Y')}, ".($refundDays ? "added 1 day back to the balance ({$balanceBefore} → {$balanceAfter} days)" : 'left the balance unchanged (unpaid leave)').", and rescheduled {$rescheduledCount} {$department->name} staff for full shift coverage."),
             'citations' => ['POL-AL-01 (Annual & Medical Leave Policy)', 'POL-SHIFT-01 (Standard Shift & Break Guidelines)'],
-            'action_request_id' => $actionRequest->id,
             'roster_week' => $targetDate->copy()->startOfWeek(Carbon::MONDAY)->toDateString(),
             'roster_label' => 'Open '.$targetDate->format('d M').' Roster Board',
         ];
@@ -819,19 +862,36 @@ class AloraAgentService
 
         $this->attendanceSim->syncIfDue();
 
-        $department = $this->resolveDepartment($normalized) ?? Department::where('code', 'OPS')->firstOrFail();
+        $department = $this->departmentFor($user, $normalized);
+
+        if (! $department) {
+            return $this->plainReply('attendance_anomaly_detection', $scopeChecked, 'Which department is this for: '.Department::orderBy('name')->pluck('name')->join(', ', ' or ').'?');
+        }
 
         $lateStats = AttendanceLog::query()
             ->selectRaw('employee_id, COUNT(*) as late_count, SUM(late_minutes) as total_late_minutes, MAX(attendance_date) as last_late_date')
             ->where('status', 'late')
+            ->where('late_minutes', '>', self::LATE_MINUTES_ALLOWED)
+            ->whereDate('attendance_date', '>', today()->subDays(self::LATE_WINDOW_DAYS)->toDateString())
             ->whereHas('employee', fn ($q) => $q->where('department_id', $department->id))
             ->groupBy('employee_id')
             ->havingRaw('COUNT(*) >= 2')
             ->with('employee')
             ->get();
 
-        // Moderate impact, moderate sensitivity, moderate reversibility -> Tier 2 (30-59)
-        $fuzzy = $this->fuzzy->evaluate(0.88, 48, 52, 60);
+        if ($lateStats->isEmpty()) {
+            return $this->plainReply('attendance_anomaly_detection', $scopeChecked, "Nobody in {$department->name} was more than ".self::LATE_MINUTES_ALLOWED.' minutes late twice or more in the last '.self::LATE_WINDOW_DAYS.' days, so there is nothing to approve.');
+        }
+
+        // POL-ATT-02 always asks a person first. A high score also locks the draft for HR Admin.
+        $fuzzy = $this->risk->assess(
+            $this->risk->confidence($prompt, 'attendance', ['department' => $this->resolveDepartment($normalized) !== null], 1, $this->isReadByGemini),
+            $this->risk->attendanceImpact($lateStats->count(), Employee::where('department_id', $department->id)->count(), (int) $lateStats->max('late_count')),
+            'attendance'
+        );
+        $tier = $fuzzy['autonomy_tier'];
+
+        [$minutes, $days] = [self::LATE_MINUTES_ALLOWED, self::LATE_WINDOW_DAYS];
 
         $rows = $lateStats->map(function ($row) {
             $severity = $row->late_count >= 3 ? 'High (Formal Coaching)' : 'Moderate (Verbal Reminder)';
@@ -851,11 +911,11 @@ class AloraAgentService
             'department_id' => $department->id,
             'action_type' => 'attendance_anomaly_report',
             'title' => "Attendance Anomaly Draft — {$department->name} ({$lateStats->count()} Staff Flagged)",
-            'summary' => "Detected {$lateStats->count()} employee(s) in {$department->name} with repeated lateness (>= 2 incidents). Draft notice queued for Manager/HR confirmation before issuing coaching advisories.",
+            'summary' => "Detected {$lateStats->count()} employee(s) in {$department->name} with repeated lateness (2 or more arrivals over {$minutes} minutes late in {$days} days). Draft notice queued for Manager/HR confirmation before issuing coaching advisories.",
             'risk_score' => $fuzzy['risk_score'],
             'autonomy_tier' => $fuzzy['autonomy_tier'],
             'tier_label' => $fuzzy['tier_label'],
-            'status' => 'pending_approval',
+            'status' => $tier === 3 ? 'pending_hitl' : 'pending_approval',
             'fuzzy_inputs' => $fuzzy['inputs'],
             'fuzzy_trace' => $fuzzy['fired_rules'],
             'payload' => [
@@ -863,13 +923,15 @@ class AloraAgentService
                 'flagged_count' => $lateStats->count(),
                 'headers' => ['Code', 'Employee', 'Position', 'Late Count', 'Total Late', 'Recommended Action'],
                 'rows' => $rows,
+                'basis' => $fuzzy['basis'],
             ],
         ]);
+        $this->alerts->waitingForReview($actionRequest);
 
         AuditLog::create([
             'user_id' => $user->id,
             'action_request_id' => $actionRequest->id,
-            'event_type' => 'tier2_draft_created',
+            'event_type' => $tier === 3 ? 'tier3_hitl_escalated' : 'tier2_draft_created',
             'user_role' => $user->role,
             'intent' => 'attendance_anomaly_detection',
             'rbac_scope_checked' => $scopeChecked,
@@ -877,17 +939,17 @@ class AloraAgentService
             'autonomy_tier' => $fuzzy['autonomy_tier'],
             'status' => 'pending',
             'prompt_text' => $prompt,
-            'details' => "Tier 2 Draft Created (Action #{$actionRequest->id}): Flagged {$lateStats->count()} employee(s) in {$department->name} for approval.",
+            'details' => "Tier {$tier} Draft Created (Action #{$actionRequest->id}): Flagged {$lateStats->count()} employee(s) in {$department->name} for approval.",
             'metadata' => ['flagged_count' => $lateStats->count()],
         ]);
 
         return [
-            'status' => 'tier2_draft_created',
+            'status' => $tier === 3 ? 'tier3_hitl_escalated' : 'tier2_draft_created',
             'intent' => 'attendance_anomaly_detection',
             'rbac_scope_checked' => $scopeChecked,
             'rbac_allowed' => true,
             'fuzzy' => $fuzzy,
-            'message' => "Tier 2 Draft for Approval (Action #{$actionRequest->id}): Detected {$lateStats->count()} repeated-lateness anomaly(ies) in {$department->name}. No warning emails were sent automatically — please review and approve/reject in the Dashboard HITL Queue.",
+            'message' => "Tier {$tier} Draft for Approval (Action #{$actionRequest->id}): Detected {$lateStats->count()} repeated-lateness anomaly(ies) in {$department->name}. No warning emails were sent automatically — please review and approve/reject in the Dashboard HITL Queue.",
             'table' => [
                 'headers' => ['Code', 'Employee', 'Position', 'Late Count', 'Total Late', 'Recommended Action'],
                 'rows' => $rows,
@@ -930,8 +992,6 @@ class AloraAgentService
             ];
         }
 
-        // High impact, high sensitivity, low reversibility -> Tier 3 (60-100)
-        $fuzzy = $this->fuzzy->evaluate(0.92, 92, 95, 15);
         $month = $this->payrollMonth($prompt);
 
         if ($existing = $this->payroll->existingBatch($month)) {
@@ -939,7 +999,8 @@ class AloraAgentService
         }
 
         try {
-            $batch = $this->payroll->createBatch($user, $month, $fuzzy);
+            $confidence = $this->risk->confidence($prompt, 'payroll', ['month' => preg_match('/\bmonth(ly)?\b|\bbulan\b|'.self::MONTH_NAMES.'/i', $prompt) === 1], 1, $this->isReadByGemini);
+            $batch = $this->payroll->createBatch($user, $month, $confidence);
         } catch (UniqueConstraintViolationException) {
             // Another HR Admin drafted the same month at the same moment
             return $this->existingPayrollReply($this->payroll->existingBatch($month), $month, $scopeChecked);
@@ -947,6 +1008,8 @@ class AloraAgentService
             return $this->plainReply('payroll_drafting', $scopeChecked, $e->getMessage());
         }
 
+        $this->alerts->waitingForReview($batch);
+        $fuzzy = $batch->payload['fuzzy'];
         $payPeriod = $batch->payload['pay_period'];
         $totalNet = number_format($batch->payload['total_net_rm'], 2);
 
@@ -1007,7 +1070,7 @@ class AloraAgentService
             return $month->subMonth();
         }
 
-        if (preg_match('/\b(january|february|march|april|may|june|july|august|september|october|november|december)\b(?:\s+(\d{4}))?/i', $prompt, $match)) {
+        if (preg_match('/'.self::MONTH_NAMES.'(?:\s+(\d{4}))?/i', $prompt, $match)) {
             return Carbon::parse("1 {$match[1]} ".($match[2] ?? $month->year));
         }
 
@@ -1098,16 +1161,12 @@ class AloraAgentService
         $written = $topDoc->access_scope !== 'hr_admin' && $sources->isNotEmpty() ? $this->gemini->answerFromPolicies($prompt, $sources) : null;
         $cited = $written ? $sources->whereIn('code', $written['codes']) : collect([$topDoc]);
 
-        $fuzzy = $this->fuzzy->evaluate(0.95, 10, 10, 98);
-
         AuditLog::create([
             'user_id' => $user->id,
             'event_type' => 'qa_allowed',
             'user_role' => $user->role,
             'intent' => 'policy_qa',
             'rbac_scope_checked' => $scopeChecked,
-            'risk_score' => $fuzzy['risk_score'],
-            'autonomy_tier' => $fuzzy['autonomy_tier'],
             'status' => 'allowed',
             'prompt_text' => $prompt,
             'details' => $cited->isEmpty() ? 'No permitted policy answered this question.' : 'Answered policy Q&A citing '.$cited->pluck('code')->join(', ').($written ? ' (written by Gemini).' : '.'),
@@ -1119,7 +1178,7 @@ class AloraAgentService
             'intent' => 'policy_qa',
             'rbac_scope_checked' => $scopeChecked,
             'rbac_allowed' => true,
-            'fuzzy' => $fuzzy,
+            'fuzzy' => null,
             'message' => $written['answer'] ?? "{$topDoc->title} [{$topDoc->code} — Scope: {$topDoc->access_scope}]\n\n{$topDoc->content}",
             'table' => null,
             'citations' => $cited->map(fn (PolicyDocument $doc) => "{$doc->code}: {$doc->title} (Scope: {$doc->access_scope})")->values()->all(),
@@ -1221,6 +1280,17 @@ class AloraAgentService
     }
 
     /**
+     * @return array{int, int} staff on leave that day, and the size of the team
+     */
+    private function teamAway(Department $department, string $date): array
+    {
+        $team = Employee::where('department_id', $department->id)->where('employment_status', '!=', 'inactive')->pluck('id');
+        $away = AttendanceLog::whereIn('employee_id', $team)->whereDate('attendance_date', $date)->where('status', 'on_leave')->count();
+
+        return [$away, $team->count()];
+    }
+
+    /**
      * Alternate morning and afternoon for everyone in the department who is not on leave that day.
      * Manual shifts, swapped shifts and rest days stay as they are.
      *
@@ -1310,6 +1380,16 @@ class AloraAgentService
         }
 
         return 'annual';
+    }
+
+    /**
+     * The department of the draft being approved, the one in the message, or the one that the user manages.
+     */
+    private function departmentFor(User $user, string $normalized): ?Department
+    {
+        return $this->approvedDraft?->department
+            ?? $this->resolveDepartment($normalized)
+            ?? Department::where('manager_user_id', $user->id)->first();
     }
 
     private function resolveDepartment(string $normalized): ?Department

@@ -62,6 +62,9 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/action-requests/{actionRequest}/reject', [DashboardController::class, 'reject'])
         ->middleware('role:manager,hr_admin')
         ->name('actions.reject');
+    Route::post('/action-requests/{actionRequest}/rollback', [DashboardController::class, 'rollback'])
+        ->middleware('role:hr_admin')
+        ->name('actions.rollback');
     Route::delete('/action-requests/{actionRequest}', [DashboardController::class, 'destroyAction'])
         ->middleware('role:hr_admin')
         ->name('actions.destroy');

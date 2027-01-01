@@ -1370,7 +1370,14 @@ class AloraAgentService
 
         // HR Admin policies, such as salary bands, are quoted as they are and never sent to Gemini
         $sources = $scored->where('score', '>', 0)->pluck('doc')->where('access_scope', '!=', 'hr_admin')->take(3)->values();
-        $written = $topDoc->access_scope !== 'hr_admin' && $sources->isNotEmpty() ? $this->gemini->answerFromPolicies($prompt, $sources) : null;
+        $ownRecords = $this->questions->ownRecords($user, $topics, $prompt);
+        $written = $topDoc->access_scope !== 'hr_admin' && $sources->isNotEmpty() ? $this->gemini->answerFromPolicies($prompt, $sources, $ownRecords !== '') : null;
+
+        // A common question always has its policy, so an answer that used none of them is replaced by the policy text
+        if ($known->isNotEmpty() && $written && $written['codes'] === []) {
+            $written = null;
+        }
+
         $cited = $written ? $sources->whereIn('code', $written['codes']) : collect([$topDoc]);
 
         AuditLog::create([
@@ -1392,7 +1399,7 @@ class AloraAgentService
             'rbac_allowed' => true,
             'fuzzy' => null,
             'message' => trim(($written['answer'] ?? "{$topDoc->title} [{$topDoc->code} — Scope: {$topDoc->access_scope}]\n\n".$this->questions->inLanguageOf($prompt, $topDoc->content))
-                ."\n\n".$this->questions->ownRecords($user, $topics, $prompt)),
+                ."\n\n".$ownRecords),
             'table' => null,
             'citations' => $cited->map(fn (PolicyDocument $doc) => "{$doc->code}: {$doc->title} (Scope: {$doc->access_scope})")->values()->all(),
             'action_request_id' => null,

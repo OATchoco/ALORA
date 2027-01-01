@@ -153,6 +153,18 @@ class HrQuestionTest extends TestCase
         Http::assertNotSent(fn (Request $sent) => str_contains($sent->body(), '16.83') || str_contains($sent->body(), $this->staff->name));
     }
 
+    public function test_the_policy_text_is_used_when_gemini_cites_no_policy_for_a_common_question(): void
+    {
+        config(['services.gemini.key' => 'test-key']);
+        Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['steps' => [['type' => 'model_output', 'content' => [['type' => 'text', 'text' => json_encode(['answer' => 'Polisi tidak menjawab soalan ini.', 'used_codes' => []])]]]]])]);
+
+        $message = $this->chat($this->staff, 'Berapa baki cuti tahunan saya?')->json('response.message');
+
+        $this->assertStringNotContainsString('tidak menjawab', $message);
+        $this->assertStringContainsString('Baki cuti tahunan 14 hari', $message);
+        Http::assertSent(fn (Request $sent) => str_contains($sent->body(), 'shown below') && ! str_contains($sent->body(), 'Baki cuti tahunan 14 hari'));
+    }
+
     public function test_an_unknown_question_gets_no_made_up_answer(): void
     {
         $this->chat($this->staff, 'hai')->assertJsonPath('response.message', 'I could not find a policy about that. Try other words, or ask HR Admin.')->assertJsonCount(0, 'response.citations');

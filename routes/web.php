@@ -10,6 +10,7 @@ use App\Http\Controllers\EmailLogController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\FuzzySimulatorController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\PolicyDocumentController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\StaffRequestController;
@@ -53,26 +54,18 @@ Route::middleware('auth')->group(function (): void {
 
     // Dashboard & HITL Queue
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
-    Route::get('/action-requests/{actionRequest}', [DashboardController::class, 'showAction'])
-        ->middleware('role:manager,hr_admin')
-        ->name('actions.show');
-    Route::post('/action-requests/{actionRequest}/approve', [DashboardController::class, 'approve'])
-        ->middleware('role:manager,hr_admin')
-        ->name('actions.approve');
-    Route::post('/action-requests/{actionRequest}/reject', [DashboardController::class, 'reject'])
-        ->middleware('role:manager,hr_admin')
-        ->name('actions.reject');
-    Route::post('/action-requests/{actionRequest}/rollback', [DashboardController::class, 'rollback'])
-        ->middleware('role:hr_admin')
-        ->name('actions.rollback');
-    Route::delete('/action-requests/{actionRequest}', [DashboardController::class, 'destroyAction'])
-        ->middleware('role:hr_admin')
-        ->name('actions.destroy');
 
-    // Audit Logs (Manager & HR Admin only — immutable read-only compliance trail)
-    Route::get('/audit-logs', [AuditLogController::class, 'index'])
-        ->middleware('role:manager,hr_admin')
-        ->name('audit.index');
+    // Governance: queue, approval, rollback, audit trail and payroll export (HR Admin only)
+    Route::middleware('role:hr_admin')->group(function (): void {
+        Route::get('/action-requests/{actionRequest}', [DashboardController::class, 'showAction'])->name('actions.show');
+        Route::post('/action-requests/{actionRequest}/approve', [DashboardController::class, 'approve'])->name('actions.approve');
+        Route::post('/action-requests/{actionRequest}/reject', [DashboardController::class, 'reject'])->name('actions.reject');
+        Route::post('/action-requests/{actionRequest}/rollback', [DashboardController::class, 'rollback'])->name('actions.rollback');
+        Route::delete('/action-requests/{actionRequest}', [DashboardController::class, 'destroyAction'])->name('actions.destroy');
+        Route::post('/payroll/draft', [PayrollController::class, 'draft'])->name('payroll.draft');
+        Route::get('/payroll/{actionRequest}/export', [PayrollController::class, 'export'])->name('payroll.export');
+        Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit.index');
+    });
 
     // In-App Notification Bell & Pop-Up Toast Actions (All authenticated roles)
     Route::get('/notifications/{notification}/open', [NotificationController::class, 'open'])->name('notifications.open');
@@ -102,7 +95,7 @@ Route::middleware('auth')->group(function (): void {
     // Older notifications and emails still link to the previous leave-only pages
     Route::redirect('/leave-requests/{any?}', '/requests')->where('any', '.*');
 
-    // Formal Workflow Email Outbox (Manager & HR Admin inspect; HR Admin can resend via Gmail SMTP)
+    // Formal Workflow Email Outbox (Manager: own team's requests; HR Admin: all. HR Admin can resend via Gmail SMTP)
     Route::middleware('role:manager,hr_admin')->group(function (): void {
         Route::get('/emails', [EmailLogController::class, 'index'])->name('emails.index');
         Route::get('/emails/{emailLog}', [EmailLogController::class, 'show'])->name('emails.show');
@@ -127,9 +120,11 @@ Route::middleware('auth')->group(function (): void {
     });
     Route::get('/policies/{policy}', [PolicyDocumentController::class, 'show'])->name('policies.show');
 
-    // 2. Shifts Roster: All roles view; Manager & HR Admin full CRUD
+    // 2. Shifts Roster: Staff view their own, Manager the assigned team; HR Admin full CRUD
     Route::get('/shifts', [ShiftController::class, 'index'])->name('shifts.index');
-    Route::middleware('role:manager,hr_admin')->group(function (): void {
+    Route::middleware('role:hr_admin')->group(function (): void {
+        Route::get('/shifts/draft', [ShiftController::class, 'draft'])->name('shifts.draft');
+        Route::post('/shifts/draft', [ShiftController::class, 'storeDraft'])->name('shifts.draft.store');
         Route::get('/shifts/create', [ShiftController::class, 'create'])->name('shifts.create');
         Route::post('/shifts', [ShiftController::class, 'store'])->name('shifts.store');
         Route::get('/shifts/{shift}/edit', [ShiftController::class, 'edit'])->name('shifts.edit');
@@ -138,30 +133,31 @@ Route::middleware('auth')->group(function (): void {
     });
     Route::get('/shifts/{shift}', [ShiftController::class, 'show'])->name('shifts.show');
 
-    // 3. Employees Directory: Manager views all (no salary) & edits OPS/ENG profiles (no salary); HR Admin full CRUD
+    // 3. Employees Directory: Manager views the assigned team (no salary); HR Admin full CRUD
     Route::middleware('role:manager,hr_admin')->group(function (): void {
         Route::get('/employees', [EmployeeController::class, 'index'])->name('employees.index');
     });
     Route::middleware('role:hr_admin')->group(function (): void {
         Route::get('/employees/create', [EmployeeController::class, 'create'])->name('employees.create');
         Route::post('/employees', [EmployeeController::class, 'store'])->name('employees.store');
+        Route::get('/employees/{employee}/edit', [EmployeeController::class, 'edit'])->name('employees.edit');
+        Route::put('/employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
         Route::delete('/employees/{employee}', [EmployeeController::class, 'destroy'])->name('employees.destroy');
         Route::post('/employees/{employee}/restore', [EmployeeController::class, 'restore'])->withTrashed()->name('employees.restore');
     });
-    Route::middleware('role:manager,hr_admin')->group(function (): void {
-        Route::get('/employees/{employee}/edit', [EmployeeController::class, 'edit'])->name('employees.edit');
-        Route::put('/employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
-        Route::get('/employees/{employee}', [EmployeeController::class, 'show'])->name('employees.show');
-    });
+    Route::get('/employees/{employee}', [EmployeeController::class, 'show'])
+        ->middleware('role:manager,hr_admin')
+        ->name('employees.show');
 
-    // 4. Attendance Logs: Manager views & logs missing clock-ins ONLY (integrity lock); HR Admin full CRUD
-    Route::middleware('role:manager,hr_admin')->group(function (): void {
-        Route::get('/attendance', [AttendanceLogController::class, 'index'])->name('attendance.index');
+    // 4. Attendance Logs: Manager views the assigned team; HR Admin full CRUD
+    Route::get('/attendance', [AttendanceLogController::class, 'index'])
+        ->middleware('role:manager,hr_admin')
+        ->name('attendance.index');
+    Route::middleware('role:hr_admin')->group(function (): void {
+        Route::post('/attendance/anomaly-check', [AttendanceLogController::class, 'check'])->name('attendance.check');
         Route::post('/attendance/sync', [AttendanceLogController::class, 'sync'])->name('attendance.sync');
         Route::get('/attendance/create', [AttendanceLogController::class, 'create'])->name('attendance.create');
         Route::post('/attendance', [AttendanceLogController::class, 'store'])->name('attendance.store');
-    });
-    Route::middleware('role:hr_admin')->group(function (): void {
         Route::get('/attendance/{attendance}/edit', [AttendanceLogController::class, 'edit'])->name('attendance.edit');
         Route::put('/attendance/{attendance}', [AttendanceLogController::class, 'update'])->name('attendance.update');
         Route::delete('/attendance/{attendance}', [AttendanceLogController::class, 'destroy'])->name('attendance.destroy');
@@ -173,7 +169,7 @@ Route::middleware('auth')->group(function (): void {
     // Statutory rates used by payroll: HR Admin full CRUD
     Route::resource('statutory-rates', StatutoryRateController::class)->except('show')->middleware('role:hr_admin');
 
-    // 5. Departments: Manager & HR Admin view; HR Admin full CRUD
+    // 5. Departments: Manager views the assigned team; HR Admin full CRUD
     Route::get('/departments', [DepartmentController::class, 'index'])
         ->middleware('role:manager,hr_admin')
         ->name('departments.index');

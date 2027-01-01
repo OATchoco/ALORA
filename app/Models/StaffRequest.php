@@ -27,6 +27,9 @@ class StaffRequest extends Model
 
     public const CANCELLED = 'cancelled';
 
+    /** Employment (Limitation of Overtime Work) Regulations 1980. */
+    public const MAX_OVERTIME_HOURS_PER_MONTH = 104;
+
     public const OPEN_STATUSES = [self::PENDING_MANAGER, self::PENDING_HR, self::ESCALATED_HR];
 
     protected $fillable = [
@@ -147,6 +150,31 @@ class StaffRequest extends Model
     {
         return $user->employee?->id === $this->employee_id
             && in_array($this->status, [self::PENDING_MANAGER, self::PENDING_HR], true);
+    }
+
+    /**
+     * Rest day and public holiday work, and a month above the overtime limit, are never paid at the automatic 1.5x rate.
+     */
+    public function needsHrCalculation(): bool
+    {
+        return $this->request_type === self::TYPE_OVERTIME
+            && ($this->day_type !== 'normal' || $this->monthOvertimeHours() > self::MAX_OVERTIME_HOURS_PER_MONTH);
+    }
+
+    /**
+     * Hours of this claim, the approved claims and the earlier open claims of the same month.
+     */
+    public function monthOvertimeHours(): float
+    {
+        return (float) $this->overtime_hours + (float) self::where('employee_id', $this->employee_id)
+            ->where('request_type', self::TYPE_OVERTIME)
+            ->whereKeyNot($this->id)
+            ->where(fn (Builder $q) => $q
+                ->where('status', self::APPROVED)
+                ->orWhere(fn (Builder $open) => $open->whereIn('status', self::OPEN_STATUSES)->where('id', '<', $this->id)))
+            ->whereDate('start_date', '>=', $this->start_date->copy()->startOfMonth()->toDateString())
+            ->whereDate('start_date', '<=', $this->start_date->copy()->endOfMonth()->toDateString())
+            ->sum('overtime_hours');
     }
 
     public function reference(): string

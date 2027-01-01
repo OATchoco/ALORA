@@ -3,11 +3,11 @@
 @section('title', 'Weekly Shift Roster — ALORA')
 @section('eyebrow', auth()->user()->isStaff() ? 'MY RECORDS · WEEKLY SHIFT BOARD' : 'HR RECORDS · WEEKLY SHIFT ROSTER BOARD')
 @section('heading', 'Weekly Shift Roster')
-@section('subheading', 'Visual weekly schedule board (Mon–Sun) showing current and upcoming shifts across all teams, with daily scheduled hours and OFF blocks.')
+@section('subheading', 'Visual weekly schedule board (Mon–Sun) for the shifts you may see, with daily scheduled hours and OFF blocks.')
 
 @section('content')
 @php
-    $canManage = auth()->user()->isManager() || auth()->user()->isHrAdmin();
+    $canManage = auth()->user()->isHrAdmin();
     $isThisWeek = $weekStart->toDateString() === $thisWeekStart;
     $isNextWeek = $weekStart->toDateString() === $nextWeekStart;
     $baseParams = array_filter([
@@ -100,6 +100,16 @@
                        class="px-5 py-2.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer">
                         + Schedule Shift
                     </a>
+                    <form method="GET" action="{{ route('shifts.draft') }}" class="flex items-center gap-2">
+                        <input type="hidden" name="week" value="{{ $weekStart->toDateString() }}">
+                        <label for="draft-dept" class="sr-only">Department for the shift draft</label>
+                        <select id="draft-dept" name="department_id" required class="rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3 py-2 text-[13px] focus:border-[#14140f] focus:outline-none cursor-pointer">
+                            @foreach($departments as $dept)
+                                <option value="{{ $dept->id }}" @selected(($filters['department_id'] ?? '') == $dept->id)>{{ $dept->name }}</option>
+                            @endforeach
+                        </select>
+                        <button type="submit" title="Copies the previous week. You see a preview before anything is saved." class="px-5 py-2.5 rounded-[28px] bg-[#14140f] hover:bg-[#30302a] text-[#ffffff] text-[13px] font-medium whitespace-nowrap cursor-pointer">Generate Shift Draft</button>
+                    </form>
                 @endif
             </div>
         </div>

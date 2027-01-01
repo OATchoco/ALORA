@@ -1,14 +1,15 @@
 @extends('layouts.app')
 
 @section('title', 'HR Dashboard & HITL Queue — ALORA')
-@section('eyebrow', auth()->user()->isHrAdmin() ? 'AUTONOMY TELEMETRY & HUMAN-IN-THE-LOOP' : 'OPERATIONS GOVERNANCE · MANAGER VIEW')
-@section('heading', auth()->user()->isHrAdmin() ? 'HR Governance Dashboard' : 'Operations Manager Dashboard')
+@section('eyebrow', auth()->user()->isHrAdmin() ? 'AUTONOMY TELEMETRY & HUMAN-IN-THE-LOOP' : 'TEAM APPROVALS · MANAGER VIEW')
+@section('heading', auth()->user()->isHrAdmin() ? 'HR Governance Dashboard' : 'Team Dashboard')
 @section('subheading', auth()->user()->isHrAdmin()
     ? 'Review pending requests, approve or reject drafts, and follow what ALORA has done.'
-    : 'Review Tier 1 shift schedules and Tier 2 attendance anomaly drafts. Tier 3 payroll records remain strictly restricted to HR Admin.')
+    : 'Approve or reject leave, shift swap and overtime requests from your team, and see your own records.')
 
 @section('content')
 <div class="space-y-12">
+    @if(auth()->user()->isHrAdmin())
     <!-- 4-Column Tonal KPI Strip (Lime -> Parchment -> Charcoal -> Off-Black) -->
     <section aria-label="Key governance metrics" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <div class="rounded-[28px] bg-[#beff50] p-7 flex flex-col justify-between gap-6">
@@ -29,11 +30,10 @@
             </div>
             <div>
                 <div class="text-[48px] font-medium tracking-[-0.03em] leading-none tabular-nums text-[#14140f]">{{ $kpis['pending_drafts'] }}</div>
-                <div class="text-[13px] text-[#6e6e64] mt-2">Awaiting Manager / HR sign-off</div>
+                <div class="text-[13px] text-[#6e6e64] mt-2">Awaiting HR Admin approval</div>
             </div>
         </div>
 
-        @if(auth()->user()->isHrAdmin())
             <div class="rounded-[28px] bg-[#30302a] text-[#f5f5eb] p-7 flex flex-col justify-between gap-6">
                 <div class="flex items-center justify-between gap-2">
                     <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#d2d2c8]">HITL Escalations</span>
@@ -41,33 +41,22 @@
                 </div>
                 <div>
                     <div class="text-[48px] font-medium tracking-[-0.03em] leading-none tabular-nums text-[#ffffff]">{{ $kpis['hitl_escalations'] }}</div>
-                    <div class="text-[13px] text-[#d2d2c8] mt-2">Locked payroll · 0% auto-disbursed</div>
+                    <div class="text-[13px] text-[#d2d2c8] mt-2">High risk or unclear requests</div>
                 </div>
             </div>
-        @else
-            <div class="rounded-[28px] bg-[#30302a] text-[#f5f5eb] p-7 flex flex-col justify-between gap-6">
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#d2d2c8]">Late Incidents</span>
-                    <span class="px-2.5 py-0.5 rounded-full bg-[#beff50] text-[#14140f] text-[10px] font-medium uppercase tracking-[0.1em] whitespace-nowrap">Attendance</span>
-                </div>
-                <div>
-                    <div class="text-[48px] font-medium tracking-[-0.03em] leading-none tabular-nums text-[#ffffff]">{{ $kpis['late_incidents'] }}</div>
-                    <div class="text-[13px] text-[#d2d2c8] mt-2">Tracked across {{ $kpis['total_employees'] }} staff</div>
-                </div>
-            </div>
-        @endif
-
         <div class="rounded-[28px] bg-[#14140f] text-[#f5f5eb] p-7 flex flex-col justify-between gap-6">
             <div class="flex items-center justify-between gap-2">
-                <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#d2d2c8]">RBAC Blocked</span>
-                <span class="px-2.5 py-0.5 rounded-full bg-[#30302a] text-[#beff50] text-[10px] font-medium uppercase tracking-[0.1em] whitespace-nowrap">Pre-SQL</span>
+                <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#d2d2c8]">Blocked</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-[#30302a] text-[#beff50] text-[10px] font-medium uppercase tracking-[0.1em] whitespace-nowrap">RBAC &amp; policy</span>
             </div>
             <div>
-                <div class="text-[48px] font-medium tracking-[-0.03em] leading-none tabular-nums text-[#beff50]">{{ $kpis['rbac_blocked'] }}</div>
-                <div class="text-[13px] text-[#b9b9b7] mt-2">Stopped before database query</div>
+                <div class="text-[48px] font-medium tracking-[-0.03em] leading-none tabular-nums text-[#beff50]">{{ $kpis['blocked'] }}</div>
+                <div class="text-[13px] text-[#b9b9b7] mt-2">Stopped before any data changed</div>
             </div>
         </div>
     </section>
+
+    @endif
 
     @if(!empty($personal['employee']))
         <hr class="border-[#d2d2c8]">
@@ -125,6 +114,7 @@
         <hr class="border-[#d2d2c8]">
     @endif
 
+    @if(auth()->user()->isHrAdmin())
     <!-- HITL Approval Queue -->
     <section aria-label="HITL Approval Queue" class="space-y-6">
         <div class="flex flex-wrap items-end justify-between gap-4">
@@ -132,24 +122,25 @@
                 <div class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Governance Review</div>
                 <h2 class="text-[28px] font-medium tracking-[-0.03em] leading-[1.14] text-[#14140f]">Human-in-the-Loop Approval Queue</h2>
                 <p class="text-[14px] text-[#6e6e64]">
-                    {{ auth()->user()->isHrAdmin()
-                        ? 'Tier 2 Drafts can be approved by Manager or HR Admin. Tier 3 Payroll Escalations strictly require HR Admin sign-off.'
-                        : 'Showing Tier 2 Operational & Attendance Anomaly drafts. Tier 3 Payroll drafts are hidden under HR Admin RBAC.' }}
+                    Nothing below has been carried out yet. Payroll and attendance reports always wait here, whatever their risk score is.
                 </p>
             </div>
             <a href="{{ route('chat.index') }}"
                class="inline-flex items-center gap-2 px-6 py-3 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
                 + Trigger action in chat
             </a>
+            <form method="POST" action="{{ route('payroll.draft') }}" onsubmit="return confirm('Generate the payroll draft for ' + this.month.value + '? Nothing is paid, and it waits for approval.');" class="flex items-end gap-2.5">
+                @csrf
+                <div>
+                    <label for="payroll-month" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] mb-1">Pay Period</label>
+                    <input id="payroll-month" name="month" type="month" required value="{{ now()->format('Y-m') }}" max="{{ now()->format('Y-m') }}" class="rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3 py-2 text-[13px] focus:border-[#14140f] focus:outline-none">
+                </div>
+                <button type="submit" class="px-5 py-2.5 rounded-[28px] bg-[#14140f] hover:bg-[#30302a] text-[#ffffff] text-[13px] font-medium whitespace-nowrap cursor-pointer">Generate Payroll Draft</button>
+            </form>
         </div>
 
         @forelse($pendingActions as $action)
-            @php
-                $isTier3 = $action->autonomy_tier === 3;
-                $canAct = $isTier3
-                    ? auth()->user()->isHrAdmin()
-                    : (auth()->user()->isManager() || auth()->user()->isHrAdmin());
-            @endphp
+            @php $isTier3 = $action->autonomy_tier === 3; @endphp
             <article class="rounded-[28px] bg-[#f5f5eb] p-7 sm:p-9 space-y-6">
                 <div class="flex flex-wrap items-start justify-between gap-4">
                     <div class="space-y-2.5 max-w-3xl">
@@ -228,7 +219,6 @@
                 </details>
 
                 <!-- Approve / Reject Action Forms -->
-                @if($canAct)
                     <div class="grid md:grid-cols-2 gap-4 pt-5 border-t border-[#d2d2c8]">
                         <form method="POST" action="{{ route('actions.approve', $action) }}" class="space-y-2">
                             @csrf
@@ -238,7 +228,7 @@
                                        class="flex-1 min-w-0 rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3.5 py-2.5 text-[14px] placeholder:text-[#919183] focus:border-[#14140f] focus:outline-none">
                                 <button type="submit"
                                         class="px-5 py-2.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
-                                    Approve &amp; Commit
+                                    {{ $action->action_type === 'payroll_draft' ? 'Approve and Export' : 'Approve' }}
                                 </button>
                             </div>
                         </form>
@@ -256,16 +246,6 @@
                             </div>
                         </form>
                     </div>
-                @else
-                    <div class="rounded-[18px] bg-[#ffffff] border border-[#d2d2c8] px-5 py-3.5 text-[13px] text-[#6e6e64]">
-                        <span class="font-medium text-[#14140f]">Read-Only View:</span>
-                        @if($isTier3)
-                            Tier 3 Payroll HITL escalations strictly require <span class="font-medium text-[#14140f]">HR Admin</span> clearance.
-                        @else
-                            Approving or rejecting drafts requires <span class="font-medium text-[#14140f]">Manager</span> or <span class="font-medium text-[#14140f]">HR Admin</span> clearance.
-                        @endif
-                    </div>
-                @endif
             </article>
         @empty
             <div class="rounded-[28px] bg-[#f5f5eb] p-10 text-center space-y-2">
@@ -317,13 +297,12 @@
                         <td class="px-3.5 py-4 text-[#6e6e64] max-w-[160px] truncate">{{ $item->review_comment }}</td>
                         <td class="px-3.5 py-4 text-right whitespace-nowrap space-x-3">
                             <a href="{{ route('actions.show', $item) }}" class="px-3 py-1 rounded-full bg-[#f5f5eb] hover:bg-[#beff50] border border-[#d2d2c8] hover:border-[#14140f] text-[12px] font-medium text-[#14140f] transition-colors">View</a>
-                            @if(auth()->user()->isHrAdmin() && $item->canRollBack())
+                            @if($item->canRollBack())
                                 <form method="POST" action="{{ route('actions.rollback', $item) }}" onsubmit="return confirm('Roll back Action #{{ $item->id }}? The roster and leave balance return to how they were before it.');" class="inline">
                                     @csrf
                                     <button type="submit" class="px-3 py-1 rounded-full bg-[#beff50] hover:bg-[#b2f542] text-[12px] font-medium text-[#14140f] cursor-pointer">Rollback</button>
                                 </form>
                             @endif
-                            @if(auth()->user()->isHrAdmin())
                                 <form method="POST" action="{{ route('actions.destroy', $item) }}" onsubmit="return confirm('Remove Action #{{ $item->id }} from history?');" class="inline">
                                     @csrf
                                     @method('DELETE')
@@ -331,7 +310,6 @@
                                         Delete
                                     </button>
                                 </form>
-                            @endif
                         </td>
                     </tr>
                 @endforeach
@@ -339,5 +317,6 @@
             </table>
         </div>
     </section>
+    @endif
 </div>
 @endsection

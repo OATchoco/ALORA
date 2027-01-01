@@ -189,7 +189,7 @@ class DatabaseSeeder extends Seeder
                 'category' => 'attendance',
                 'access_scope' => 'public',
                 'keywords' => 'shift break schedule roster morning afternoon working hours',
-                'content' => 'Operations shifts follow an 8-hour working block with a mandatory 60-minute unpaid rest break: Morning Shift (08:00–17:00) and Afternoon Shift (13:00–22:00). Weekly shift schedules are low-risk operational tasks eligible for Tier 1 Autonomous Scheduling with full audit logging.',
+                'content' => 'Operations shifts follow an 8-hour working block with a mandatory 60-minute unpaid rest break: Morning Shift (08:00–17:00) and Afternoon Shift (13:00–22:00). HR Admin sets the weekly roster. ALORA carries out low-risk roster changes by itself with an audit record and rollback, and refuses any change that breaks the Employment Act 1955 limits on working hours, breaks and rest days.',
                 'department_id' => $opsDept->id,
             ],
             [
@@ -207,7 +207,7 @@ class DatabaseSeeder extends Seeder
                 'category' => 'attendance',
                 'access_scope' => 'manager',
                 'keywords' => 'attendance anomaly late tardiness warning coaching disciplinary',
-                'content' => 'Managers must review employees with 2 or more late clock-ins (>15 minutes) within a 14-day rolling window. 2 incidents trigger a Draft Verbal Reminder; 3+ incidents require a Formal Coaching Advisory. Because disciplinary notices affect employee records, ALORA routes these under Tier 2 (Draft for Approval) for Manager/HR confirmation.',
+                'content' => 'HR Admin must review employees with 2 or more late clock-ins (>15 minutes) within a 14-day rolling window. 2 incidents trigger a Draft Verbal Reminder; 3+ incidents require a Formal Coaching Advisory. Because disciplinary notices affect employee records, ALORA always keeps these as a draft until HR Admin approves it. Missed clock-outs and absences are reported as well.',
                 'department_id' => $opsDept->id,
             ],
             [
@@ -234,7 +234,7 @@ class DatabaseSeeder extends Seeder
                 'category' => 'payroll',
                 'access_scope' => 'hr_admin',
                 'keywords' => 'payroll disbursement statutory epf socso encashment hitl approval',
-                'content' => 'Monthly payroll drafts calculate Gross Pay (Base + Allowance + Approved Leave Encashment) plus approved overtime, minus unpaid leave, EPF, SOCSO and EIS from the statutory rate table, and lateness of 60 minutes or more in the month. Leave encashment is paid in December only. Each employee has one payroll draft per month. Under ALORA Fuzzy Autonomy Policy, all payroll drafts score >= 60 (Tier 3 Human-Only Escalation) and require explicit HR Admin approval before external bank export. Autonomous disbursement is strictly prohibited.',
+                'content' => 'Monthly payroll drafts calculate Gross Pay (Base + Allowance + Approved Leave Encashment) plus approved overtime, minus unpaid leave, EPF, SOCSO and EIS from the statutory rate table, and lateness of 60 minutes or more in the month. Leave encashment is paid in December only. Each employee has one payroll draft per month. Every payroll draft requires explicit HR Admin approval before export, whatever its fuzzy risk score is. Autonomous disbursement is strictly prohibited.',
                 'department_id' => $hrDept->id,
             ],
         ];
@@ -246,10 +246,10 @@ class DatabaseSeeder extends Seeder
             ]);
         }
 
-        // 7. Seed Initial Action Requests (1 per Autonomy Tier) for Dashboard & HITL Queue
+        // 7. Seed Initial Action Requests (roster, attendance and payroll) for Dashboard & HITL Queue
         $tier1Fuzzy = $fuzzy->evaluate(0.94, 18, 15, 92);
         $tier1Action = ActionRequest::create([
-            'requested_by_user_id' => $managerUser->id,
+            'requested_by_user_id' => $adminUser->id,
             'department_id' => $opsDept->id,
             'action_type' => 'shift_scheduling',
             'title' => 'Weekly Shift Roster — Operations (Current Week)',
@@ -264,18 +264,18 @@ class DatabaseSeeder extends Seeder
                 'department' => 'Operations',
                 'shifts_committed' => 12,
             ],
-            'reviewed_by_user_id' => $managerUser->id,
+            'reviewed_by_user_id' => $adminUser->id,
             'review_comment' => 'Auto-executed under Tier 1 Fuzzy Autonomy.',
             'reviewed_at' => now()->subHours(5),
         ]);
 
         $tier2Fuzzy = $fuzzy->evaluate(0.88, 48, 52, 60);
         $tier2Action = ActionRequest::create([
-            'requested_by_user_id' => $managerUser->id,
+            'requested_by_user_id' => $adminUser->id,
             'department_id' => $opsDept->id,
             'action_type' => 'attendance_anomaly_report',
             'title' => 'Attendance Anomaly Draft — Operations (3 Staff Flagged)',
-            'summary' => 'Flagged Ahmad Bin Razak (4 lates, 135m), Tan Wei Ming (3 lates, 78m), and Siti Nurhaliza Binti Karim (2 lates, 42m) for Manager/HR confirmation.',
+            'summary' => 'Flagged Ahmad Bin Razak (4 lates, 135m), Tan Wei Ming (3 lates, 78m), and Siti Nurhaliza Binti Karim (2 lates, 42m) for HR Admin approval.',
             'risk_score' => $tier2Fuzzy['risk_score'],
             'autonomy_tier' => $tier2Fuzzy['autonomy_tier'],
             'tier_label' => $tier2Fuzzy['tier_label'],
@@ -294,7 +294,7 @@ class DatabaseSeeder extends Seeder
             ],
         ]);
 
-        $tier3Action = app(PayrollService::class)->createBatch($adminUser, Carbon::now()->startOfMonth()->subMonth(), ['value' => 1.0, 'basis' => 'Sample data, no message was read']);
+        $payrollAction = app(PayrollService::class)->createBatch($adminUser, Carbon::now()->startOfMonth()->subMonth(), ['value' => 1.0, 'basis' => 'Sample data, no message was read']);
 
         // 8. Seed Initial Audit Logs
         AuditLog::create([
@@ -322,12 +322,12 @@ class DatabaseSeeder extends Seeder
         ]);
 
         AuditLog::create([
-            'user_id' => $managerUser->id,
+            'user_id' => $adminUser->id,
             'action_request_id' => $tier1Action->id,
             'event_type' => 'tier1_auto_executed',
-            'user_role' => User::ROLE_MANAGER,
+            'user_role' => User::ROLE_HR_ADMIN,
             'intent' => 'shift_scheduling',
-            'rbac_scope_checked' => 'manager / hr_admin (Shift Scheduling)',
+            'rbac_scope_checked' => 'hr_admin (Shift Scheduling)',
             'risk_score' => $tier1Fuzzy['risk_score'],
             'autonomy_tier' => 1,
             'status' => 'executed',
@@ -336,12 +336,12 @@ class DatabaseSeeder extends Seeder
         ]);
 
         AuditLog::create([
-            'user_id' => $managerUser->id,
+            'user_id' => $adminUser->id,
             'action_request_id' => $tier2Action->id,
             'event_type' => 'tier2_draft_created',
-            'user_role' => User::ROLE_MANAGER,
+            'user_role' => User::ROLE_HR_ADMIN,
             'intent' => 'attendance_anomaly_detection',
-            'rbac_scope_checked' => 'manager / hr_admin (Attendance Monitoring)',
+            'rbac_scope_checked' => 'hr_admin (Attendance Monitoring)',
             'risk_score' => $tier2Fuzzy['risk_score'],
             'autonomy_tier' => 2,
             'status' => 'pending',
@@ -351,16 +351,16 @@ class DatabaseSeeder extends Seeder
 
         AuditLog::create([
             'user_id' => $adminUser->id,
-            'action_request_id' => $tier3Action->id,
-            'event_type' => 'tier3_hitl_escalated',
+            'action_request_id' => $payrollAction->id,
+            'event_type' => $payrollAction->autonomy_tier === 3 ? 'tier3_hitl_escalated' : 'tier2_draft_created',
             'user_role' => User::ROLE_HR_ADMIN,
             'intent' => 'payroll_drafting',
             'rbac_scope_checked' => 'hr_admin (Payroll Processing)',
-            'risk_score' => $tier3Action->risk_score,
-            'autonomy_tier' => 3,
+            'risk_score' => $payrollAction->risk_score,
+            'autonomy_tier' => $payrollAction->autonomy_tier,
             'status' => 'pending',
             'prompt_text' => 'Draft payroll for last month',
-            'details' => "Tier 3 HITL Escalation: Drafted {$tier3Action->payload['pay_period']} payroll totaling RM ".number_format($tier3Action->payload['total_net_rm'], 2).'. Locked for HR Admin approval.',
+            'details' => "Drafted {$payrollAction->payload['pay_period']} payroll totaling RM ".number_format($payrollAction->payload['total_net_rm'], 2).'. Locked for HR Admin approval.',
         ]);
     }
 }

@@ -1,4 +1,4 @@
-@php $needsAmount = $staffRequest->request_type === 'overtime_claim' && $staffRequest->day_type !== 'normal' && $staffRequest->status !== 'pending_manager'; @endphp
+@php $needsAmount = $staffRequest->status !== 'pending_manager' && $staffRequest->needsHrCalculation(); @endphp
 <form method="POST" action="{{ route('requests.approve', $staffRequest) }}" class="flex flex-wrap items-end gap-3">
     @csrf
     @if($needsAmount)

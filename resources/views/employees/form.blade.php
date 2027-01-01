@@ -3,9 +3,7 @@
 @section('title', ($isEdit ? 'Edit Employee' : 'Add Employee').' — ALORA')
 @section('eyebrow', 'HR RECORDS · EMPLOYEE CRUD')
 @section('heading', $isEdit ? 'Edit Employee: '.$employee->employee_code : 'Add New Employee')
-@section('subheading', auth()->user()->isHrAdmin()
-    ? 'All salary and allowance fields use simulated Malaysian Ringgit (RM) stored in MySQL decimal(10,2).'
-    : 'Manager Profile Update (Operations & Engineering). Confidential RM salary and allowance fields remain locked to HR Admin.')
+@section('subheading', 'All salary and allowance fields use simulated Malaysian Ringgit (RM) stored in MySQL decimal(10,2).')
 
 @section('content')
 <div class="space-y-8 max-w-3xl">
@@ -64,7 +62,6 @@
                 </select>
             </div>
 
-            @if(auth()->user()->isHrAdmin())
                 <div>
                     <label for="base_salary_rm" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] mb-1.5">Base Salary (RM)</label>
                     <input id="base_salary_rm" name="base_salary_rm" type="number" step="0.01" min="1500" value="{{ old('base_salary_rm', $employee->base_salary_rm) }}" required placeholder="4200.00"
@@ -86,15 +83,14 @@
                     <p class="mt-1 text-[12px] text-[#6e6e64]">Base salary plus allowance up to RM {{ number_format(\App\Models\Employee::OT_WAGE_LIMIT_RM) }} is eligible for overtime pay. Above that, give a reason here to allow it.</p>
                     @error('ot_exception_reason') <p class="mt-1 text-[12px] text-[#14140f] font-medium">{{ $message }}</p> @enderror
                 </div>
-            @else
-                <div class="sm:col-span-2 rounded-[18px] bg-[#14140f] text-[#f5f5eb] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-                    <div class="space-y-0.5">
-                        <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#beff50]">Pre-Retrieval RBAC · Compensation Protected</div>
-                        <div class="text-[13px] text-[#d2d2c8]">Base Salary (RM) and Monthly Allowance (RM) are hidden and can only be edited by HR Admin.</div>
-                    </div>
-                    <span class="px-3 py-1 rounded-full bg-[#30302a] text-[#beff50] text-[10px] font-medium uppercase tracking-[0.1em] whitespace-nowrap">HR Admin Only</span>
+
+                <div class="sm:col-span-2">
+                    <input type="hidden" name="is_shift_worker" value="0">
+                    <label class="flex items-start gap-2.5 text-[14px] text-[#14140f] cursor-pointer">
+                        <input type="checkbox" name="is_shift_worker" value="1" @checked(old('is_shift_worker', $employee->is_shift_worker)) class="mt-1">
+                        <span>Shift worker under section 60C<span class="block text-[12px] text-[#6e6e64]">Allows more than 45 hours in one week when the three-week average stays within 45. Being on a roster is not enough.</span></span>
+                    </label>
                 </div>
-            @endif
 
             <div>
                 <label for="annual_leave_balance" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] mb-1.5">Annual Leave Balance (Days)</label>

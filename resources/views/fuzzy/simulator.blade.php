@@ -172,9 +172,9 @@
                             <div id="score-marker" class="absolute top-0 bottom-0 w-1.5 bg-[#ffffff] ring-1 ring-[#14140f] transition-all duration-200" style="left: {{ $initial['risk_score'] }}%;"></div>
                         </div>
                         <div class="flex justify-between text-[10px] font-medium uppercase tracking-[0.1em] opacity-80">
-                            <span>0–29 Auto</span>
-                            <span>30–59 Draft</span>
-                            <span>60–100 HITL</span>
+                            <span>0–30 Auto</span>
+                            <span>>30–60 Draft</span>
+                            <span>>60 HITL</span>
                         </div>
                     </div>
                 </div>

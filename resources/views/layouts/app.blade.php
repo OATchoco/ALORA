@@ -135,7 +135,7 @@
                 <a href="{{ route('dashboard') }}"
                    aria-current="{{ request()->routeIs('dashboard') ? 'page' : 'false' }}"
                    class="py-1 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ request()->routeIs('dashboard') ? 'text-[#14140f] border-b border-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
-                    {{ $user->isStaff() ? 'My Dashboard' : 'HR Dashboard' }}
+                    {{ $user->isStaff() ? 'My Dashboard' : ($user->isManager() ? 'Team Dashboard' : 'HR Dashboard') }}
                 </a>
                 <a href="{{ $hrRecordsHome }}"
                    aria-current="{{ $isCrudRoute ? 'page' : 'false' }}"
@@ -149,7 +149,7 @@
                         Fuzzy Simulator
                     </a>
                 @endif
-                @if($user->isManager() || $user->isHrAdmin())
+                @if($user->isHrAdmin())
                     <a href="{{ route('audit.index') }}"
                        aria-current="{{ request()->routeIs('audit.*') ? 'page' : 'false' }}"
                        class="py-1 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ request()->routeIs('audit.*') ? 'text-[#14140f] border-b border-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
@@ -198,12 +198,12 @@
     <div id="mobile-nav-panel" class="hidden md:hidden border-t border-[#d2d2c8] bg-[#f5f5eb] px-5 py-4 space-y-3">
         <nav class="flex flex-col gap-2">
             <a href="{{ route('chat.index') }}" class="text-[15px] font-medium {{ request()->routeIs('chat.*') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">Agent Chat</a>
-            <a href="{{ route('dashboard') }}" class="text-[15px] font-medium {{ request()->routeIs('dashboard') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">{{ $user->isStaff() ? 'My Dashboard' : 'HR Dashboard' }}</a>
-            <a href="{{ $hrRecordsHome }}" class="text-[15px] font-medium {{ $isCrudRoute ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">{{ $user->isStaff() ? 'My Records' : 'HR Records (CRUD)' }}</a>
+            <a href="{{ route('dashboard') }}" class="text-[15px] font-medium {{ request()->routeIs('dashboard') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">{{ $user->isStaff() ? 'My Dashboard' : ($user->isManager() ? 'Team Dashboard' : 'HR Dashboard') }}</a>
+            <a href="{{ $hrRecordsHome }}" class="text-[15px] font-medium {{ $isCrudRoute ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">{{ $user->isStaff() ? 'My Records' : 'HR Records' }}</a>
             @if($user->isHrAdmin())
                 <a href="{{ route('fuzzy.index') }}" class="text-[15px] font-medium {{ request()->routeIs('fuzzy.*') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">Fuzzy Simulator</a>
             @endif
-            @if($user->isManager() || $user->isHrAdmin())
+            @if($user->isHrAdmin())
                 <a href="{{ route('audit.index') }}" class="text-[15px] font-medium {{ request()->routeIs('audit.*') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">Audit Logs</a>
             @endif
         </nav>
@@ -294,9 +294,9 @@
         <div class="space-y-2.5">
             <div class="text-[12px] font-medium uppercase tracking-[0.1em] text-[#d2d2c8]">Autonomy Tiers</div>
             <ul class="space-y-1.5 text-[14px] text-[#f5f5eb]">
-                <li>Tier 1 (0–29) · Autonomous Execution</li>
-                <li>Tier 2 (30–59) · Draft for Approval</li>
-                <li>Tier 3 (60–100) · Human-Only HITL</li>
+                <li>Tier 1 (0–30) · Autonomous Execution</li>
+                <li>Tier 2 (>30–60) · Draft for Approval</li>
+                <li>Tier 3 (>60) · Human-Only HITL</li>
             </ul>
         </div>
         <div class="space-y-2.5">

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -49,6 +50,11 @@ class Shift extends Model
         }
 
         return round(max(0, $start->diffInMinutes($end) - $this->break_minutes) / 60, 1);
+    }
+
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        return $user->isHrAdmin() ? $query : $query->whereHas('employee', fn (Builder $q) => $q->visibleTo($user));
     }
 
     public function employee(): BelongsTo

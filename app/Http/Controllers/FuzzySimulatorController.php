@@ -31,7 +31,15 @@ class FuzzySimulatorController extends Controller
                 'color' => 'amber',
             ],
             [
-                'name' => 'Tier 3: Monthly Payroll Draft',
+                'name' => 'Monthly Payroll Draft (before approval)',
+                'intent_confidence' => 1.0,
+                'impact_magnitude' => 10,
+                'data_sensitivity' => 95,
+                'action_reversibility' => 90,
+                'color' => 'amber',
+            ],
+            [
+                'name' => 'Tier 3: Exported Payroll',
                 'intent_confidence' => 0.92,
                 'impact_magnitude' => 92,
                 'data_sensitivity' => 95,

@@ -18,8 +18,6 @@ class StaffRequestService
 {
     private const MAX_WORK_HOURS_PER_DAY = 12;
 
-    private const MAX_OVERTIME_HOURS_PER_MONTH = 104;
-
     private const OVERTIME_CLAIM_WINDOW_DAYS = 31;
 
     private const SICK_LEAVE_BACKDATE_DAYS = 7;
@@ -29,7 +27,8 @@ class StaffRequestService
     public function __construct(
         private readonly WorkCalendarService $calendar,
         private readonly WorkflowMailService $mailer,
-        private readonly TelegramService $telegram
+        private readonly TelegramService $telegram,
+        private readonly ScheduleComplianceService $compliance
     ) {}
 
     /**
@@ -85,24 +84,24 @@ class StaffRequestService
     }
 
     /**
-     * A Manager's approval of overtime on a rest day or public holiday is handed to HR Admin,
+     * A Manager's approval of overtime on a rest day or public holiday, or above 104 hours in a month, is handed to HR Admin,
      * who must enter the amount before the claim becomes approved.
      */
     public function approve(User $reviewer, StaffRequest $staffRequest, ?string $notes = null, ?float $manualOtAmount = null): StaffRequest
     {
         $decided = DB::transaction(function () use ($reviewer, $staffRequest, $notes, $manualOtAmount): StaffRequest {
             $locked = $this->lockReviewable($reviewer, $staffRequest);
-            $isSpecialOvertime = $locked->request_type === StaffRequest::TYPE_OVERTIME && $locked->day_type !== 'normal';
+            $isSpecialOvertime = $locked->needsHrCalculation();
 
             if ($isSpecialOvertime && $locked->status === StaffRequest::PENDING_MANAGER) {
                 $locked->update($this->decision($reviewer, StaffRequest::ESCALATED_HR, $notes));
-                $this->audit($reviewer, $locked, 'escalated', 'pending', "{$reviewer->name} verified the claim. {$locked->day_type} overtime needs an HR Admin calculation.");
+                $this->audit($reviewer, $locked, 'escalated', 'pending', "{$reviewer->name} verified the claim. Rest day, public holiday or above-104-hour overtime needs an HR Admin calculation.");
 
                 return $locked;
             }
 
             if ($isSpecialOvertime && ! ($manualOtAmount > 0)) {
-                $this->fail('manual_ot_amount', 'Enter the calculated overtime amount (RM) before approving a rest day or public holiday claim.');
+                $this->fail('manual_ot_amount', 'Enter the calculated overtime amount (RM) before approving a rest day, public holiday or above-104-hour claim.');
             }
 
             match ($locked->request_type) {
@@ -316,10 +315,6 @@ class StaffRequestService
             ->whereDate('start_date', '<=', $date->copy()->endOfMonth()->toDateString())
             ->sum('overtime_hours');
 
-        if ($monthHours + $hours > self::MAX_OVERTIME_HOURS_PER_MONTH) {
-            $this->fail('overtime_hours', 'This claim would pass the limit of '.self::MAX_OVERTIME_HOURS_PER_MONTH.' overtime hours in one month.');
-        }
-
         return [
             'request_type' => StaffRequest::TYPE_OVERTIME,
             'start_date' => $date->toDateString(),
@@ -332,7 +327,7 @@ class StaffRequestService
                 $this->check('Attendance record', $log?->actual_in
                     ? 'In '.substr($log->actual_in, 0, 5).', out '.($log->actual_out ? substr($log->actual_out, 0, 5) : 'not recorded')
                     : 'No clock-in found for this date', (bool) $log?->actual_out),
-                $this->check('Overtime this month', ($monthHours + $hours).' of '.self::MAX_OVERTIME_HOURS_PER_MONTH.' hours', true),
+                $this->check('Overtime this month', ($monthHours + $hours).' of '.StaffRequest::MAX_OVERTIME_HOURS_PER_MONTH.' hours', $monthHours + $hours <= StaffRequest::MAX_OVERTIME_HOURS_PER_MONTH),
             ],
         ];
     }
@@ -430,6 +425,12 @@ class StaffRequestService
 
         $this->ensureFreeOn($employee, $other->shift_date, $own->id);
         $this->ensureFreeOn($other->employee, $own->shift_date, $other->id);
+
+        foreach ([[$employee, $own, $other], [$other->employee, $other, $own]] as [$worker, $given, $taken]) {
+            if ($violations = $this->compliance->violations($worker, $taken->shift_date, [$given->id, $taken->id], $taken)) {
+                $this->fail('swap_with_shift_id', 'This swap is blocked. '.implode(' ', $violations));
+            }
+        }
     }
 
     private function ensureFreeOn(Employee $employee, Carbon $date, int $ignoreShiftId): void

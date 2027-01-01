@@ -174,6 +174,23 @@ class StaffRequestTest extends TestCase
         $this->assertSame('161.50', $request->fresh()->manual_ot_amount);
     }
 
+    public function test_overtime_above_104_hours_a_month_goes_to_hr_instead_of_being_refused(): void
+    {
+        $this->travelTo(Carbon::parse('2027-01-29 10:00:00'));
+        StaffRequest::create([...$this->overtime('2027-01-04', 99), 'employee_id' => $this->staff->employee->id, 'end_date' => '2027-01-04', 'day_type' => 'normal', 'status' => StaffRequest::APPROVED]);
+
+        // Exactly 104 hours is still paid at the normal rate
+        $atLimit = $this->submit($this->staff, $this->overtime('2027-01-27', 5));
+        $above = $this->submit($this->staff, $this->overtime('2027-01-28', 1));
+        $this->actingAs($this->manager)->post(route('requests.approve', $atLimit))->assertSessionHasNoErrors();
+        $this->actingAs($this->manager)->post(route('requests.approve', $above))->assertSessionHasNoErrors();
+
+        $this->assertSame([StaffRequest::APPROVED, StaffRequest::ESCALATED_HR], [$atLimit->fresh()->status, $above->fresh()->status]);
+        $this->actingAs($this->admin)->post(route('requests.approve', $above))->assertSessionHasErrors('manual_ot_amount');
+        $this->actingAs($this->admin)->post(route('requests.approve', $above), ['manual_ot_amount' => 30])->assertSessionHasNoErrors();
+        $this->assertSame('30.00', $above->fresh()->manual_ot_amount);
+    }
+
     public function test_chat_submits_the_same_requests_as_the_form(): void
     {
         $this->shift('EMP-002', '2027-01-12');
@@ -209,7 +226,7 @@ class StaffRequestTest extends TestCase
         $request = $this->submit($this->staff, [...$this->leave('2027-01-12', '2027-01-12'), 'leave_category' => 'unpaid']);
         $this->actingAs($this->manager)->post(route('requests.approve', $request));
 
-        $this->chat($this->manager, 'Cancel the leave for Aisyah on 12 January and reschedule the shift')
+        $this->chat($this->admin, 'Cancel the leave for Aisyah Binti Rahman on 12 January and reschedule the shift')
             ->assertJsonPath('response.status', 'tier1_auto_executed');
 
         $this->assertSame(14, $this->staff->employee->fresh()->annual_leave_balance);
@@ -223,7 +240,7 @@ class StaffRequestTest extends TestCase
         $request = $this->submit($this->staff, $this->leave('2027-01-12', '2027-01-12'));
         $this->actingAs($this->manager)->post(route('requests.approve', $request));
 
-        $this->chat($this->manager, "Schedule next week's shifts for Operations")->assertJsonPath('response.status', 'tier1_auto_executed');
+        $this->chat($this->admin, "Schedule next week's shifts for Operations")->assertJsonPath('response.status', 'tier1_auto_executed');
 
         $this->assertSame('swapped', $swapped->fresh()->status);
         $this->assertTrue($rest->fresh()->is_rest_day);

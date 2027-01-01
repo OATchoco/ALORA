@@ -6,6 +6,7 @@ use App\Models\ActionRequest;
 use App\Models\AttendanceLog;
 use App\Models\AuditLog;
 use App\Models\Employee;
+use App\Models\PayrollDraft;
 use App\Models\PolicyDocument;
 use App\Models\Shift;
 use App\Models\StaffRequest;
@@ -34,45 +35,44 @@ class DashboardController extends Controller
             return $this->staffDashboard($user);
         }
 
-        $isHrAdmin = $user->isHrAdmin();
-
-        $pendingQuery = ActionRequest::with(['requestedBy', 'department', 'payrollDrafts.employee'])
-            ->whereIn('status', ActionRequest::PENDING_STATUSES)
-            ->orderByDesc('autonomy_tier')
-            ->latest();
-
-        $recentQuery = ActionRequest::with(['requestedBy', 'reviewedBy', 'department'])
-            ->whereIn('status', ['auto_executed', 'approved', 'rejected', ActionRequest::ROLLED_BACK])
-            ->latest();
-
-        // Managers never see Tier 3 Payroll Drafts (strictly HR Admin clearance)
-        if (! $isHrAdmin) {
-            $pendingQuery->where('autonomy_tier', '<', 3)->where('action_type', '!=', 'payroll_draft');
-            $recentQuery->where('autonomy_tier', '<', 3)->where('action_type', '!=', 'payroll_draft');
-        }
-
-        $kpis = [
-            'auto_executed' => ActionRequest::where('status', 'auto_executed')->count(),
-            'pending_drafts' => ActionRequest::where('status', 'pending_approval')->count(),
-            'hitl_escalations' => $isHrAdmin ? ActionRequest::where('status', 'pending_hitl')->count() : 0,
-            'rbac_blocked' => AuditLog::where('event_type', 'rbac_blocked')->count(),
-            'total_employees' => Employee::count(),
-            'scheduled_shifts' => Shift::count(),
-            'late_incidents' => AttendanceLog::where('status', 'late')->count(),
-        ];
-
         $staffRequestsToReview = StaffRequest::with(['employee.department', 'swapWithEmployee'])
             ->reviewableBy($user)
             ->oldest()
             ->get();
 
         return view('dashboard.index', [
-            'kpis' => $kpis,
-            'pendingActions' => $pendingQuery->get(),
             'staffRequestsToReview' => $staffRequestsToReview,
-            'recentActions' => $recentQuery->take(8)->get(),
             'personal' => $this->buildPersonalOverview($user),
+            ...($user->isHrAdmin() ? $this->governance() : []),
         ]);
+    }
+
+    /**
+     * Approval queue, history and counters. HR Admin only.
+     *
+     * @return array<string, mixed>
+     */
+    private function governance(): array
+    {
+        return [
+            'kpis' => [
+                'auto_executed' => ActionRequest::where('status', 'auto_executed')->count(),
+                'pending_drafts' => ActionRequest::where('status', 'pending_approval')->count(),
+                'hitl_escalations' => ActionRequest::where('status', 'pending_hitl')->count(),
+                'blocked' => AuditLog::where('status', 'blocked')->count(),
+                'scheduled_shifts' => Shift::count(),
+            ],
+            'pendingActions' => ActionRequest::with(['requestedBy', 'department', 'payrollDrafts.employee'])
+                ->whereIn('status', ActionRequest::PENDING_STATUSES)
+                ->orderByDesc('autonomy_tier')
+                ->latest()
+                ->get(),
+            'recentActions' => ActionRequest::with(['requestedBy', 'reviewedBy', 'department'])
+                ->whereIn('status', ['auto_executed', 'approved', 'rejected', ActionRequest::ROLLED_BACK])
+                ->latest()
+                ->take(8)
+                ->get(),
+        ];
     }
 
     /**
@@ -194,6 +194,7 @@ class DashboardController extends Controller
             'myAttendance' => $myAttendance,
             'onTimeCount' => $onTimeCount,
             'lateCount' => $lateCount,
+            'payslips' => $employee?->payrollDrafts()->where('status', PayrollDraft::APPROVED)->orderByDesc('pay_period')->take(6)->get() ?? collect(),
         ];
     }
 
@@ -215,14 +216,8 @@ class DashboardController extends Controller
         return $count;
     }
 
-    public function showAction(Request $request, ActionRequest $actionRequest): View
+    public function showAction(ActionRequest $actionRequest): View
     {
-        if (($actionRequest->autonomy_tier === 3 || $actionRequest->action_type === 'payroll_draft')
-            && ! $request->user()->isHrAdmin()
-        ) {
-            abort(403, 'Tier 3 Payroll drafts are strictly restricted to HR Admin clearance.');
-        }
-
         $actionRequest->load(['requestedBy', 'reviewedBy', 'department', 'payrollDrafts.employee']);
 
         return view('dashboard.show-action', [
@@ -238,33 +233,11 @@ class DashboardController extends Controller
             return back()->with('error', 'This action request has already been processed.');
         }
 
-        // Tier 3 (Payroll HITL) strictly requires HR Admin approval
-        if ($actionRequest->autonomy_tier === 3 && ! $user->isHrAdmin()) {
-            AuditLog::create([
-                'user_id' => $user->id,
-                'action_request_id' => $actionRequest->id,
-                'event_type' => 'rbac_blocked',
-                'user_role' => $user->role,
-                'intent' => 'hitl_approve_attempt',
-                'rbac_scope_checked' => 'hr_admin (Tier 3 HITL Approval)',
-                'risk_score' => $actionRequest->risk_score,
-                'autonomy_tier' => 3,
-                'status' => 'blocked',
-                'details' => "Blocked {$user->roleLabel()} from approving Tier 3 HITL Action #{$actionRequest->id}.",
-            ]);
-
-            return back()->with('error', 'Tier 3 Human-Only Escalations (Payroll) can only be approved by an HR Admin.');
-        }
-
         $validated = $request->validate([
             'review_comment' => ['nullable', 'string', 'max:500'],
         ]);
 
         if ($actionRequest->isRosterDraft()) {
-            if ($actionRequest->requested_by_user_id === $user->id && ! $user->isHrAdmin()) {
-                return back()->with('error', 'You asked for this change, so an HR Admin has to approve it.');
-            }
-
             try {
                 $agent->executeDraft($actionRequest, $user);
             } catch (\DomainException $e) {
@@ -292,7 +265,7 @@ class DashboardController extends Controller
                 'event_type' => 'hitl_approved',
                 'user_role' => $user->role,
                 'intent' => $actionRequest->action_type,
-                'rbac_scope_checked' => $actionRequest->autonomy_tier === 3 ? 'hr_admin' : 'manager / hr_admin',
+                'rbac_scope_checked' => 'hr_admin',
                 'risk_score' => $actionRequest->risk_score,
                 'autonomy_tier' => $actionRequest->autonomy_tier,
                 'status' => 'approved',
@@ -309,6 +282,10 @@ class DashboardController extends Controller
                 : " Coaching advisory email logged in Email Outbox ({$emailLog->recipient_email}).";
         }
 
+        if ($actionRequest->action_type === 'payroll_draft') {
+            return redirect()->route('actions.show', $actionRequest)->with('status', "Action #{$actionRequest->id} approved. The payroll file is ready to download.");
+        }
+
         return back()->with('status', "Action #{$actionRequest->id} approved & committed successfully.{$mailNote}");
     }
 
@@ -318,10 +295,6 @@ class DashboardController extends Controller
 
         if (! in_array($actionRequest->status, ActionRequest::PENDING_STATUSES, true)) {
             return back()->with('error', 'This action request has already been processed.');
-        }
-
-        if ($actionRequest->autonomy_tier === 3 && ! $user->isHrAdmin()) {
-            return back()->with('error', 'Tier 3 Human-Only Escalations (Payroll) can only be reviewed by an HR Admin.');
         }
 
         $validated = $request->validate([
@@ -346,7 +319,7 @@ class DashboardController extends Controller
                 'event_type' => 'hitl_rejected',
                 'user_role' => $user->role,
                 'intent' => $actionRequest->action_type,
-                'rbac_scope_checked' => $actionRequest->autonomy_tier === 3 ? 'hr_admin' : 'manager / hr_admin',
+                'rbac_scope_checked' => 'hr_admin',
                 'risk_score' => $actionRequest->risk_score,
                 'autonomy_tier' => $actionRequest->autonomy_tier,
                 'status' => 'rejected',

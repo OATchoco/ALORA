@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -26,6 +27,14 @@ class EmailLog extends Model
         return [
             'sent_at' => 'datetime',
         ];
+    }
+
+    /**
+     * A Manager reads only emails about requests from the own team.
+     */
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        return $user->isHrAdmin() ? $query : $query->whereHas('staffRequest', fn (Builder $q) => $q->visibleTo($user));
     }
 
     public function staffRequest(): BelongsTo

@@ -84,7 +84,7 @@ class PayrollService
                 'risk_score' => $fuzzy['risk_score'],
                 'autonomy_tier' => $fuzzy['autonomy_tier'],
                 'tier_label' => $fuzzy['tier_label'],
-                'status' => 'pending_hitl',
+                'status' => $fuzzy['autonomy_tier'] === 3 ? 'pending_hitl' : 'pending_approval',
                 'fuzzy_inputs' => $fuzzy['inputs'],
                 'fuzzy_trace' => $fuzzy['fired_rules'],
                 'payload' => [],
@@ -170,7 +170,7 @@ class PayrollService
         $wages = $employee->monthlyWages();
         $hourlyRate = $wages / self::ORP_DAYS / self::NORMAL_HOURS_PER_DAY;
 
-        $overtime = round($claims->sum(fn (StaffRequest $claim) => $claim->day_type === 'normal'
+        $overtime = round($claims->sum(fn (StaffRequest $claim) => $claim->manual_ot_amount === null
             ? (float) $claim->overtime_hours * $hourlyRate * self::OVERTIME_RATE
             : (float) $claim->manual_ot_amount), 2);
 

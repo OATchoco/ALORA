@@ -1,3 +1,10 @@
+@if($payslips->isNotEmpty())
+    <section aria-label="My payslips" class="rounded-[28px] border border-[#d2d2c8] bg-[#ffffff] overflow-hidden">
+        <h3 class="px-6 py-4 bg-[#f5f5eb] text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">My Payslips (Approved)</h3>
+        <div class="overflow-x-auto">@include('dashboard.partials.payroll-table', ['drafts' => $payslips, 'firstColumns' => 'period'])</div>
+    </section>
+@endif
+
 <!-- Personal Earned Salary (Month-to-Date) Hero Card + 4 Personal KPIs -->
 <section aria-label="Personal month-to-date earnings" class="grid lg:grid-cols-12 gap-6 items-stretch">
     <!-- Electric Lime MTD Earned Pay Card -->

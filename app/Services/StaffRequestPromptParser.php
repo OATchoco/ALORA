@@ -141,6 +141,21 @@ class StaffRequestPromptParser
         return max(1, $named->count());
     }
 
+    public function isFullName(string $text, Employee $employee): bool
+    {
+        $text = mb_strtolower($text);
+
+        return str_contains($text, mb_strtolower($employee->full_name)) || str_contains($text, mb_strtolower($employee->employee_code));
+    }
+
+    /**
+     * A day and month as written, not a word such as "tomorrow" or "next Friday".
+     */
+    public function hasExactDate(string $text): bool
+    {
+        return $this->dates(preg_replace('/\b(today|tomorrow|yesterday|hari ini|esok|semalam)\b/', '', mb_strtolower($text))) !== [];
+    }
+
     public function findEmployee(string $text, ?int $exceptId = null): ?Employee
     {
         $text = mb_strtolower($text);

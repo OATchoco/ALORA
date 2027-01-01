@@ -64,7 +64,7 @@ class PayrollTest extends TestCase
         $claim = $this->claim(['overtime_hours' => 2]);
         $waiting = $this->claim(['start_date' => '2027-01-12', 'end_date' => '2027-01-12', 'status' => StaffRequest::PENDING_MANAGER]);
 
-        $this->draftPayroll()->assertJsonPath('response.status', 'tier3_hitl_escalated');
+        $this->draftPayroll()->assertJsonPath('response.status', 'tier2_draft_created');
         $draft = $this->currentDraft();
 
         // RM3,500 / 26 / 8 x 1.5 x 2 hours. EPF is on RM3,500, SOCSO and EIS are on RM3,550.48
@@ -108,7 +108,7 @@ class PayrollTest extends TestCase
         $this->post(route('actions.reject', $first), ['review_comment' => 'Wrong overtime'])->assertRedirect();
         $this->assertNull($claim->fresh()->payroll_draft_id);
 
-        $second = $this->draftPayroll()->assertJsonPath('response.status', 'tier3_hitl_escalated')->json('response.action_request_id');
+        $second = $this->draftPayroll()->assertJsonPath('response.status', 'tier2_draft_created')->json('response.action_request_id');
         $this->post(route('actions.approve', $second), ['review_comment' => ''])->assertRedirect();
         $this->assertSame(PayrollDraft::APPROVED, $this->currentDraft()->status);
 
@@ -145,6 +145,24 @@ class PayrollTest extends TestCase
 
         // RM3,450 (middle of the band) x 0.3%
         $this->assertSame('10.35', $this->currentDraft()->eis_deduction_rm);
+    }
+
+    public function test_only_approved_payroll_can_be_exported_and_seen_as_a_payslip(): void
+    {
+        $this->actingAs($this->manager)->post(route('payroll.draft'), ['month' => '2027-01'])->assertForbidden();
+        $this->actingAs($this->admin)->post(route('payroll.draft'), ['month' => '2027-01'])->assertRedirect();
+        $batch = ActionRequest::latest('id')->firstOrFail();
+
+        $this->get(route('payroll.export', $batch))->assertNotFound();
+        $this->actingAs($this->staff)->get(route('dashboard'))->assertOk()->assertDontSee('My Payslips');
+
+        $this->actingAs($this->admin)->post(route('actions.approve', $batch), ['review_comment' => ''])->assertRedirect(route('actions.show', $batch));
+        $csv = $this->get(route('payroll.export', $batch))->assertOk()->streamedContent();
+        $this->assertStringContainsString($this->staff->employee->full_name, $csv);
+        $this->assertStringContainsString($this->currentDraft()->net_salary_rm, $csv);
+
+        $this->actingAs($this->manager)->get(route('payroll.export', $batch))->assertForbidden();
+        $this->actingAs($this->staff)->get(route('dashboard'))->assertOk()->assertSee('My Payslips')->assertSee('2027-01');
     }
 
     private function draftPayroll(): TestResponse

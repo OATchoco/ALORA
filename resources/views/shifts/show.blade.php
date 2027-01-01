@@ -13,7 +13,7 @@
         <a href="{{ route('shifts.index') }}" class="text-[14px] font-medium text-[#14140f] border-b border-[#14140f] pb-0.5 hover:opacity-70">
             &larr; Back to Shifts
         </a>
-        @if(auth()->user()->isManager() || auth()->user()->isHrAdmin())
+        @if(auth()->user()->isHrAdmin())
             <div class="flex items-center gap-3">
                 <a href="{{ route('shifts.edit', $shift) }}"
                    class="px-5 py-2.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium">
@@ -44,7 +44,7 @@
             <div class="rounded-[18px] bg-[#ffffff] p-5">
                 <dt class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Assigned Employee</dt>
                 <dd class="text-[18px] font-medium text-[#14140f] mt-1">
-                    @if(auth()->user()->isManager() || auth()->user()->isHrAdmin())
+                    @if(auth()->user()->isHrAdmin())
                         <a href="{{ route('employees.show', $shift->employee) }}" class="border-b border-[#14140f] hover:opacity-70">{{ $shift->employee->full_name }}</a>
                     @else
                         {{ $shift->employee->full_name }}

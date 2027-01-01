@@ -15,15 +15,14 @@ class ActionAlertService
     public function __construct(private readonly TelegramService $telegram) {}
 
     /**
-     * Human-only actions go to every HR Admin. Other drafts go to the department manager as well.
+     * Only HR Admin decides on these actions. An escalation also alerts the HR Admin who started it.
      */
     public function waitingForReview(ActionRequest $action): void
     {
         $reviewers = User::where('role', User::ROLE_HR_ADMIN)->get();
-        $manager = $action->department?->manager;
 
         if ($action->autonomy_tier < 3) {
-            $reviewers = $reviewers->push($manager)->filter()->unique('id')->where('id', '!=', $action->requested_by_user_id);
+            $reviewers = $reviewers->where('id', '!=', $action->requested_by_user_id);
         }
 
         $this->notify($reviewers, $action, 'action_waiting', $action->autonomy_tier === 3 ? 'Escalation: your decision is needed' : 'Draft waiting for approval');

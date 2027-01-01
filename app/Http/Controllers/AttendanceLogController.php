@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\AttendanceLog;
 use App\Models\AuditLog;
+use App\Models\Department;
 use App\Models\Employee;
+use App\Services\AloraAgentService;
 use App\Services\DailyAttendanceSimulationService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -18,7 +20,9 @@ class AttendanceLogController extends Controller
     {
         $attendanceSim->syncIfDue();
 
+        $user = $request->user();
         $query = AttendanceLog::with('employee.department')
+            ->visibleTo($user)
             ->orderByDesc('attendance_date')
             ->latest('id');
 
@@ -32,7 +36,9 @@ class AttendanceLogController extends Controller
 
         return view('attendance.index', [
             'logs' => $query->paginate(12)->withQueryString(),
-            'employees' => Employee::orderBy('full_name')->get(),
+            'employees' => Employee::visibleTo($user)->orderBy('full_name')->get(),
+            'departments' => Department::orderBy('name')->get(),
+            'checkFrom' => today()->subDays(AloraAgentService::LATE_WINDOW_DAYS - 1)->toDateString(),
             'filters' => $request->only(['employee_id', 'status']),
             'liveSummary' => $attendanceSim->getTodayLiveSummary(),
         ]);
@@ -48,8 +54,29 @@ class AttendanceLogController extends Controller
         );
     }
 
-    public function show(AttendanceLog $attendance): View
+    /**
+     * Started by the Check Attendance Anomaly button, after HR Admin confirms.
+     */
+    public function check(Request $request, AloraAgentService $agent): RedirectResponse
     {
+        $validated = $request->validate([
+            'department_id' => ['required', 'exists:departments,id'],
+            'from' => ['required', 'date', 'before_or_equal:to'],
+            'to' => ['required', 'date', 'before_or_equal:today'],
+        ]);
+
+        return $this->afterAgentAction($agent->checkAttendance(
+            $request->user(),
+            Department::findOrFail($validated['department_id']),
+            Carbon::parse($validated['from']),
+            Carbon::parse($validated['to'])
+        ));
+    }
+
+    public function show(Request $request, AttendanceLog $attendance): View
+    {
+        abort_unless($attendance->employee->isVisibleTo($request->user()), 403, 'This employee is not in your team.');
+
         $attendance->load('employee.department');
 
         $employeeLateCount = AttendanceLog::where('employee_id', $attendance->employee_id)
@@ -80,8 +107,6 @@ class AttendanceLogController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $isHrAdmin = $request->user()->isHrAdmin();
-
         $validated = $request->validate([
             'employee_id' => ['required', 'exists:employees,id'],
             'attendance_date' => ['required', 'date'],
@@ -89,27 +114,8 @@ class AttendanceLogController extends Controller
             'actual_in' => ['nullable', 'date_format:H:i'],
             'actual_out' => ['nullable', 'date_format:H:i'],
             'status' => ['required', Rule::in(['present', 'late', 'absent', 'on_leave'])],
-            'remarks' => $isHrAdmin
-                ? ['nullable', 'string', 'max:255']
-                : ['required', 'string', 'min:5', 'max:255'],
-        ], [
-            'remarks.required' => 'Please provide a reason for logging a manual attendance entry (e.g. Staff forgot to clock in).',
+            'remarks' => ['nullable', 'string', 'max:255'],
         ]);
-
-        // Integrity Guard: Managers can only add MISSING attendance logs (cannot duplicate/alter existing clock-ins)
-        if (! $isHrAdmin) {
-            $alreadyExists = AttendanceLog::where('employee_id', $validated['employee_id'])
-                ->whereDate('attendance_date', $validated['attendance_date'])
-                ->exists();
-
-            if ($alreadyExists) {
-                return back()
-                    ->withInput()
-                    ->withErrors([
-                        'attendance_date' => 'A clock-in record already exists for this employee on that date. For time-record integrity, only HR Admin can edit existing clock-in records.',
-                    ]);
-            }
-        }
 
         $lateMinutes = $this->computeLateMinutes($validated['scheduled_in'], $validated['actual_in'] ?? null, $validated['status']);
         $status = $lateMinutes > 0 && $validated['status'] === 'present' ? 'late' : $validated['status'];
@@ -127,12 +133,12 @@ class AttendanceLogController extends Controller
 
         AuditLog::create([
             'user_id' => $request->user()->id,
-            'event_type' => $isHrAdmin ? 'crud_attendance_created' : 'manual_clock_in_override',
+            'event_type' => 'crud_attendance_created',
             'user_role' => $request->user()->role,
             'intent' => 'attendance_crud',
-            'rbac_scope_checked' => $isHrAdmin ? 'hr_admin' : 'manager (Missing Clock-In)',
+            'rbac_scope_checked' => 'hr_admin',
             'status' => 'executed',
-            'details' => ($isHrAdmin ? 'Logged attendance' : 'Logged missing clock-in exception')." for {$log->employee->full_name} on {$log->attendance_date->toDateString()} ({$status}, {$lateMinutes}m late).",
+            'details' => "Logged attendance for {$log->employee->full_name} on {$log->attendance_date->toDateString()} ({$status}, {$lateMinutes}m late).",
         ]);
 
         return redirect()->route('attendance.index')
@@ -141,8 +147,6 @@ class AttendanceLogController extends Controller
 
     public function edit(Request $request, AttendanceLog $attendance): View
     {
-        abort_unless($request->user()->isHrAdmin(), 403, 'Only HR Admin can edit recorded attendance times.');
-
         return view('attendance.form', [
             'attendance' => $attendance,
             'employees' => Employee::with('department')->orderBy('full_name')->get(),
@@ -152,8 +156,6 @@ class AttendanceLogController extends Controller
 
     public function update(Request $request, AttendanceLog $attendance): RedirectResponse
     {
-        abort_unless($request->user()->isHrAdmin(), 403, 'Only HR Admin can edit recorded attendance times.');
-
         $validated = $request->validate([
             'employee_id' => ['required', 'exists:employees,id'],
             'attendance_date' => ['required', 'date'],

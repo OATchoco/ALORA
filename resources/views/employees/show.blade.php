@@ -14,17 +14,12 @@
         <a href="{{ route('employees.index') }}" class="text-[14px] font-medium text-[#14140f] border-b border-[#14140f] pb-0.5 hover:opacity-70">
             &larr; Back to Employees
         </a>
-        @php
-            $canEditEmployee = auth()->user()->isHrAdmin()
-                || (auth()->user()->isManager() && in_array($employee->department->code, ['OPS', 'ENG'], true));
-        @endphp
-        @if($canEditEmployee)
+        @if(auth()->user()->isHrAdmin())
             <div class="flex items-center gap-3">
                 <a href="{{ route('employees.edit', $employee) }}"
                    class="px-5 py-2.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium whitespace-nowrap">
-                    {{ auth()->user()->isHrAdmin() ? 'Edit Employee' : 'Edit Profile' }}
+                    Edit Employee
                 </a>
-                @if(auth()->user()->isHrAdmin())
                     <form method="POST" action="{{ route('employees.destroy', $employee) }}" onsubmit="return confirm('Delete employee {{ $employee->full_name }}?');">
                         @csrf
                         @method('DELETE')
@@ -32,7 +27,6 @@
                             Delete
                         </button>
                     </form>
-                @endif
             </div>
         @endif
     </div>

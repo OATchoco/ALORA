@@ -2,10 +2,8 @@
 
 @section('title', ($isEdit ? 'Edit Attendance' : 'Log Attendance').' — ALORA')
 @section('eyebrow', 'HR RECORDS · ATTENDANCE CRUD')
-@section('heading', $isEdit ? 'Edit Attendance #'.$attendance->id : (auth()->user()->isHrAdmin() ? 'Log Attendance Record' : 'Log Missing Attendance (Forgot Clock-In)'))
-@section('subheading', auth()->user()->isHrAdmin()
-    ? 'Late minutes are calculated automatically when Actual Clock-In is after Scheduled In.'
-    : 'Use this form only when a staff member forgot to clock in. Existing clock-in records cannot be altered by Managers.')
+@section('heading', $isEdit ? 'Edit Attendance #'.$attendance->id : 'Log Attendance Record')
+@section('subheading', 'Late minutes are calculated automatically when Actual Clock-In is after Scheduled In.')
 
 @section('content')
 <div class="space-y-8 max-w-2xl">
@@ -62,11 +60,10 @@
 
             <div class="sm:col-span-2">
                 <label for="remarks" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] mb-1.5">
-                    Remarks {{ auth()->user()->isHrAdmin() ? '(Optional)' : '(Required — Audit Reason)' }}
+                    Remarks (Optional)
                 </label>
                 <input id="remarks" name="remarks" type="text" value="{{ old('remarks', $attendance->remarks) }}"
-                       @if(!auth()->user()->isHrAdmin()) required @endif
-                       placeholder="{{ auth()->user()->isHrAdmin() ? 'e.g. Verified attendance adjustment' : 'e.g. Staff forgot to clock in — verified by Operations Manager' }}"
+                       placeholder="e.g. Verified attendance adjustment"
                        class="w-full rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3.5 py-2.5 text-[14px] focus:border-[#14140f] focus:outline-none">
                 @error('remarks') <p class="mt-1.5 text-[12px] font-medium text-[#14140f]">{{ $message }}</p> @enderror
             </div>

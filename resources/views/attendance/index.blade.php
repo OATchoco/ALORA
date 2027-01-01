@@ -5,14 +5,14 @@
 @section('heading', 'Attendance Logs')
 @section('subheading', auth()->user()->isHrAdmin()
     ? 'Live clock-in/out records across all departments. HR Admin has full integrity override access; repeated lateness feeds Tier 2 Anomaly Detection.'
-    : 'Read-only clock-in/out audit table for time-record integrity. Use "+ Log Missing Attendance" only when a staff member forgot to clock in.')
+    : 'Clock-in and clock-out records of your team. Only HR Admin can add or change them.')
 
 @section('content')
 <div class="space-y-8">
     @include('partials.crud-nav')
 
     <!-- Real-Time Auto Clock-In / Clock-Out Live Status Strip -->
-    @if(!empty($liveSummary))
+    @if(auth()->user()->isHrAdmin() && !empty($liveSummary))
         <section aria-label="Real-time attendance auto-sync status" class="rounded-[28px] bg-[#14140f] text-[#f5f5eb] p-6 sm:p-7 space-y-5">
             <div class="flex flex-wrap items-center justify-between gap-4">
                 <div class="space-y-1">
@@ -92,11 +92,35 @@
             </div>
         </form>
 
+        @if(auth()->user()->isHrAdmin())
         <a href="{{ route('attendance.create') }}"
            class="px-6 py-3.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium whitespace-nowrap shrink-0 cursor-pointer">
-            {{ auth()->user()->isHrAdmin() ? '+ Log Attendance' : '+ Log Missing Attendance' }}
+            + Log Attendance
         </a>
+        @endif
     </div>
+
+    @if(auth()->user()->isHrAdmin())
+        <form method="POST" action="{{ route('attendance.check') }}" onsubmit="return confirm('Check attendance for the chosen team and dates? Anything found waits for your review.');" class="rounded-[28px] bg-[#f5f5eb] p-5 flex flex-wrap items-end gap-3">
+            @csrf
+            <div>
+                <label for="check-dept" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] mb-1">Department</label>
+                <select id="check-dept" name="department_id" required class="rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3 py-2 text-[14px] focus:border-[#14140f] focus:outline-none cursor-pointer">
+                    @foreach($departments as $dept)
+                        <option value="{{ $dept->id }}" @selected(old('department_id') == $dept->id)>{{ $dept->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            @foreach(['from' => $checkFrom, 'to' => today()->toDateString()] as $field => $default)
+                <div>
+                    <label for="check-{{ $field }}" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] mb-1">{{ ucfirst($field) }}</label>
+                    <input id="check-{{ $field }}" name="{{ $field }}" type="date" required value="{{ old($field, $default) }}" max="{{ today()->toDateString() }}" class="rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3 py-2 text-[14px] focus:border-[#14140f] focus:outline-none">
+                    @error($field) <p class="mt-1 text-[12px] text-[#14140f] font-medium">{{ $message }}</p> @enderror
+                </div>
+            @endforeach
+            <button type="submit" class="px-5 py-2.5 rounded-[28px] bg-[#14140f] hover:bg-[#30302a] text-[#ffffff] text-[13px] font-medium whitespace-nowrap cursor-pointer">Check Attendance Anomaly</button>
+        </form>
+    @endif
 
     <!-- Attendance Table -->
     <section aria-label="Attendance logs list" class="rounded-[28px] border border-[#d2d2c8] bg-[#ffffff] overflow-hidden">

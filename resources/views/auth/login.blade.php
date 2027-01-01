@@ -75,19 +75,19 @@
 
                 <div class="grid sm:grid-cols-3 gap-3">
                     <div class="rounded-[18px] bg-[#ffffff] p-4 space-y-1">
-                        <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Tier 1 · 0–29</div>
+                        <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Tier 1 · 0–30</div>
                         <div class="text-[15px] font-medium text-[#14140f]">Autonomous</div>
                         <div class="text-[12px] text-[#6e6e64] leading-[1.35]">Shift scheduling auto-commits.</div>
                     </div>
                     <div class="rounded-[18px] bg-[#f5f5eb] p-4 space-y-1">
-                        <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Tier 2 · 30–59</div>
+                        <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Tier 2 · >30–60</div>
                         <div class="text-[15px] font-medium text-[#14140f]">Draft Queue</div>
-                        <div class="text-[12px] text-[#6e6e64] leading-[1.35]">Attendance anomalies await review.</div>
+                        <div class="text-[12px] text-[#6e6e64] leading-[1.35]">Attendance and payroll drafts await HR Admin.</div>
                     </div>
                     <div class="rounded-[18px] bg-[#30302a] p-4 space-y-1 text-[#f5f5eb]">
-                        <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#beff50]">Tier 3 · 60–100</div>
+                        <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#beff50]">Tier 3 · >60</div>
                         <div class="text-[15px] font-medium text-[#ffffff]">HITL Only</div>
-                        <div class="text-[12px] text-[#d2d2c8] leading-[1.35]">Payroll locked for HR Admin.</div>
+                        <div class="text-[12px] text-[#d2d2c8] leading-[1.35]">High risk or unclear requests.</div>
                     </div>
                 </div>
             </div>

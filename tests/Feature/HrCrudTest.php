@@ -30,38 +30,21 @@ class HrCrudTest extends TestCase
         $admin = User::where('email', 'admin@alora.demo')->firstOrFail();
         $dept = Department::firstOrFail();
 
-        // Staff blocked from /employees; Manager can read (no salary column), cannot create/delete,
-        // can edit OPS/ENG profiles without altering RM salary, and is blocked from editing HR staff
-        $this->actingAs($staff)->get(route('employees.index'))->assertForbidden();
-        $this->actingAs($manager)->get(route('employees.index'))->assertOk()->assertDontSee('Base Salary (RM)');
-        $this->actingAs($manager)->get(route('employees.create'))->assertForbidden();
-
+        // Manager reads the assigned team only, without salaries, and changes nothing
         $opsEmp = Employee::where('employee_code', 'EMP-001')->firstOrFail();
         $hrEmp = Employee::where('employee_code', 'EMP-010')->firstOrFail();
-        $originalSalary = (string) $opsEmp->base_salary_rm;
 
-        $this->actingAs($manager)->get(route('employees.edit', $hrEmp))->assertForbidden();
-        $this->actingAs($manager)->get(route('employees.edit', $opsEmp))
-            ->assertOk()
-            ->assertDontSee('name="base_salary_rm"', false);
-
-        $this->actingAs($manager)->put(route('employees.update', $opsEmp), [
-            'employee_code' => $opsEmp->employee_code,
-            'department_id' => $opsEmp->department_id,
-            'full_name' => $opsEmp->full_name,
-            'email' => $opsEmp->email,
-            'position' => 'Lead Operations Executive',
-            'employment_status' => 'active',
-            'base_salary_rm' => 99999.00, // Ignored by server-side RBAC
-            'allowance_rm' => 9999.00,    // Ignored by server-side RBAC
-            'annual_leave_balance' => $opsEmp->annual_leave_balance,
-            'medical_leave_balance' => $opsEmp->medical_leave_balance,
-            'hired_at' => $opsEmp->hired_at->toDateString(),
-        ])->assertRedirect(route('employees.index'));
-
-        $this->assertSame('Lead Operations Executive', $opsEmp->fresh()->position);
-        $this->assertSame($originalSalary, (string) $opsEmp->fresh()->base_salary_rm);
-        $this->actingAs($manager)->delete(route('employees.destroy', $opsEmp))->assertForbidden();
+        $this->actingAs($staff)->get(route('employees.index'))->assertForbidden();
+        $this->actingAs($manager)->get(route('employees.index'))->assertOk()
+            ->assertSee($opsEmp->full_name)
+            ->assertDontSee($hrEmp->full_name)
+            ->assertDontSee('Base Salary (RM)');
+        $this->get(route('employees.show', $hrEmp))->assertForbidden();
+        $this->get(route('departments.show', $hrEmp->department_id))->assertForbidden();
+        $this->get(route('employees.create'))->assertForbidden();
+        $this->get(route('employees.edit', $opsEmp))->assertForbidden();
+        $this->put(route('employees.update', $opsEmp), ['position' => 'Lead'])->assertForbidden();
+        $this->delete(route('employees.destroy', $opsEmp))->assertForbidden();
 
         // HR Admin full CRUD
         $this->actingAs($admin)->get(route('employees.index'))->assertOk()->assertSee('Base Salary (RM)');
@@ -160,8 +143,8 @@ class HrCrudTest extends TestCase
         $admin = User::where('email', 'admin@alora.demo')->firstOrFail();
         $emp = Employee::firstOrFail();
 
-        // Shift CRUD (Manager allowed)
-        $this->actingAs($manager)->post(route('shifts.store'), [
+        // Shift CRUD (HR Admin only)
+        $this->actingAs($admin)->post(route('shifts.store'), [
             'employee_id' => $emp->id,
             'shift_date' => '2026-12-20',
             'shift_type' => 'morning',
@@ -173,7 +156,7 @@ class HrCrudTest extends TestCase
 
         $shift = Shift::whereDate('shift_date', '2026-12-20')->firstOrFail();
 
-        $this->actingAs($manager)->put(route('shifts.update', $shift), [
+        $this->actingAs($admin)->put(route('shifts.update', $shift), [
             'employee_id' => $emp->id,
             'shift_date' => '2026-12-20',
             'shift_type' => 'afternoon',
@@ -184,46 +167,28 @@ class HrCrudTest extends TestCase
         ])->assertRedirect(route('shifts.index'));
         $this->assertSame('afternoon', $shift->fresh()->shift_type);
 
-        $this->actingAs($manager)->delete(route('shifts.destroy', $shift))->assertRedirect(route('shifts.index'));
+        $this->actingAs($admin)->delete(route('shifts.destroy', $shift))->assertRedirect(route('shifts.index'));
         $this->assertDatabaseMissing('shifts', ['id' => $shift->id]);
 
-        // Attendance integrity: Manager can log a MISSING clock-in (with reason), cannot duplicate, and CANNOT edit/delete
-        $this->actingAs($manager)->post(route('attendance.store'), [
+        $this->actingAs($manager)->post(route('shifts.store'), [])->assertForbidden();
+
+        $this->actingAs($admin)->post(route('attendance.store'), [
             'employee_id' => $emp->id,
             'attendance_date' => '2026-12-19',
             'scheduled_in' => '08:00',
             'actual_in' => '08:25',
             'actual_out' => '17:05',
             'status' => 'present',
-            'remarks' => 'Forgot to clock in — verified by Manager',
         ])->assertRedirect(route('attendance.index'));
 
         $att = AttendanceLog::whereDate('attendance_date', '2026-12-19')->firstOrFail();
-        $this->assertSame(25, $att->late_minutes);
-        $this->assertSame('late', $att->status);
+        $this->assertSame([25, 'late'], [$att->late_minutes, $att->status]);
 
-        // Manager cannot overwrite/duplicate an existing clock-in date, nor edit/delete any attendance record
-        $this->actingAs($manager)->post(route('attendance.store'), [
-            'employee_id' => $emp->id,
-            'attendance_date' => '2026-12-19',
-            'scheduled_in' => '08:00',
-            'actual_in' => '07:55',
-            'actual_out' => '17:00',
-            'status' => 'present',
-            'remarks' => 'Attempting duplicate',
-        ])->assertSessionHasErrors('attendance_date');
-
-        $this->actingAs($manager)->get(route('attendance.edit', $att))->assertForbidden();
-        $this->actingAs($manager)->put(route('attendance.update', $att), [
-            'employee_id' => $emp->id,
-            'attendance_date' => '2026-12-19',
-            'scheduled_in' => '08:00',
-            'actual_in' => '07:55',
-            'actual_out' => '17:00',
-            'status' => 'present',
-            'remarks' => 'Tamper attempt',
-        ])->assertForbidden();
-        $this->actingAs($manager)->delete(route('attendance.destroy', $att))->assertForbidden();
+        // Manager reads the attendance of the team but never changes it
+        $this->actingAs($manager)->get(route('attendance.index'))->assertOk()->assertDontSee('Check Attendance Anomaly');
+        $this->post(route('attendance.store'), [])->assertForbidden();
+        $this->put(route('attendance.update', $att), [])->assertForbidden();
+        $this->delete(route('attendance.destroy', $att))->assertForbidden();
 
         // HR Admin (Super Admin) retains full Edit/Delete override capability on attendance records
         $this->actingAs($admin)->get(route('attendance.edit', $att))->assertOk();
@@ -283,8 +248,9 @@ class HrCrudTest extends TestCase
         // Staff can view public policy & weekly shift roster, but is blocked from hr_admin policy & employee profile
         $this->actingAs($staff)->get(route('policies.show', $publicPolicy))->assertOk()->assertSee($publicPolicy->title);
         $this->actingAs($staff)->get(route('policies.show', $hrPolicy))->assertForbidden();
-        $this->actingAs($staff)->get(route('shifts.index'))->assertOk()->assertSee('ALORA ROSTER BOARD');
-        $this->actingAs($staff)->get(route('shifts.show', $shift))->assertOk();
+        $this->actingAs($staff)->get(route('shifts.index'))->assertOk()->assertSee('ALORA ROSTER BOARD')->assertSee($staff->employee->full_name)->assertDontSee($emp->full_name);
+        $this->actingAs($staff)->get(route('shifts.show', $shift))->assertForbidden();
+        $this->get(route('shifts.show', $staff->employee->shifts()->firstOrFail()))->assertOk();
         $this->actingAs($staff)->get(route('employees.show', $emp))->assertForbidden();
     }
 }

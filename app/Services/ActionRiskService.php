@@ -19,6 +19,12 @@ class ActionRiskService
         'payroll' => [95, 'Confidential salary records'],
     ];
 
+    /** A button or form needs no reading. This says nothing about whether the action itself is safe. */
+    public const FORM_CONFIDENCE = ['value' => 1.0, 'basis' => 'Started from a button, so no message had to be read'];
+
+    /** Company policy: these always need approval, even with a low score. */
+    private const ALWAYS_APPROVED_BY_HR = ['attendance', 'payroll'];
+
     /** Words that point to a different kind of action. */
     private const OTHER_ACTIONS = [
         'roster' => '/\b(payroll|salary|gaji|attendance|anomal\w*|kehadiran)\b/i',
@@ -29,31 +35,32 @@ class ActionRiskService
     public function __construct(private readonly MamdaniFuzzyService $fuzzy) {}
 
     /**
-     * Four checks of equal weight: the message was read in a fixed format, the details are complete,
-     * the names match one record, and it asks for one thing only.
+     * Four checks of equal weight: the message was read in a fixed format, the details are complete, the names match
+     * one record, and it asks for one thing only. Each scores 1 when met directly and 0.5 when ALORA had to work the
+     * value out. A name that fits several records, or a message with two meanings, makes the whole confidence 0.
      *
-     * @param  array<string, bool>  $details  what the action needs => whether the message says it
-     * @param  int  $matches  how many records fit the name; 0 means that none was given
+     * @param  array<string, bool>  $details  what the action needs => whether the message says it exactly
+     * @param  int  $matches  how many records fit the name
      * @return array{value: float, basis: string}
      */
-    public function confidence(string $prompt, string $action, array $details, int $matches, bool $isReadByGemini, bool $hasConflict = false): array
+    public function confidence(string $prompt, string $action, array $details, int $matches, bool $isReadByGemini, bool $hasConflict = false, bool $isExactName = true): array
     {
-        $missing = array_keys(array_filter($details, fn (bool $isGiven) => ! $isGiven));
+        $inferred = array_keys(array_filter($details, fn (bool $isExact) => ! $isExact));
         $isMixed = $hasConflict || preg_match(self::OTHER_ACTIONS[$action], $prompt) === 1;
 
-        $value = ($isReadByGemini ? 1 : 0.7)
-            + (count($details) - count($missing)) / count($details)
-            + ($matches > 0 ? 1 / $matches : 0)
-            + ($isMixed ? 0 : 1);
+        $value = $isMixed || $matches !== 1 ? 0 : ($isReadByGemini ? 1 : 0.5)
+            + ($inferred ? 0.5 : 1)
+            + ($isExactName ? 1 : 0.5)
+            + 1;
 
         $notes = array_filter([
             $isReadByGemini ? 'Read by Gemini in a fixed format' : 'Read by the built-in rules',
-            $missing ? 'not stated: '.implode(', ', $missing) : 'all details given',
-            $matches > 1 ? "{$matches} records match the name" : null,
+            $inferred ? 'worked out by ALORA: '.implode(', ', $inferred) : 'all details given',
+            $matches !== 1 ? "{$matches} records match the name" : ($isExactName ? null : 'only part of the name was given'),
             $isMixed ? 'the message can mean more than one thing' : null,
         ]);
 
-        return ['value' => round($value / 4, 2), 'basis' => implode('; ', $notes)];
+        return ['value' => round($value / 4, 3), 'basis' => implode('; ', $notes)];
     }
 
     /**
@@ -76,13 +83,13 @@ class ActionRiskService
     /**
      * @return array{value: float, basis: string}
      */
-    public function attendanceImpact(int $flagged, int $teamSize, int $highestLateCount): array
+    public function attendanceImpact(int $flagged, int $teamSize, int $highestCount): array
     {
         $share = $teamSize > 0 ? $flagged / $teamSize * 50 : 0;
 
         return [
-            'value' => round(min(100, $share + min(50, $highestLateCount * 6)), 1),
-            'basis' => "{$flagged} of {$teamSize} staff flagged; highest is {$highestLateCount} late arrivals",
+            'value' => round(min(100, $share + min(50, $highestCount * 6)), 1),
+            'basis' => "{$flagged} of {$teamSize} staff flagged; highest is {$highestCount} incidents for one person",
         ];
     }
 
@@ -123,11 +130,13 @@ class ActionRiskService
     {
         [$sensitivity, $sensitivityBasis] = self::SENSITIVITY[$category];
         $reversibility ??= $category === 'payroll'
-            ? ['value' => 15, 'basis' => 'Approved payroll is final']
+            ? ['value' => 90, 'basis' => 'Nobody has approved this draft yet, so it can be discarded. Approved payroll is final']
             : ['value' => 60, 'basis' => 'The draft can be rejected, but an email that was sent cannot be recalled'];
 
+        $result = $this->fuzzy->evaluate($confidence['value'], $impact['value'], $sensitivity, $reversibility['value']);
+
         return [
-            ...$this->fuzzy->evaluate($confidence['value'], $impact['value'], $sensitivity, $reversibility['value']),
+            ...(in_array($category, self::ALWAYS_APPROVED_BY_HR, true) ? $this->fuzzy->withMinimumTier($result, 2) : $result),
             'basis' => [
                 'intent_confidence' => $confidence['basis'],
                 'impact_magnitude' => $impact['basis'],

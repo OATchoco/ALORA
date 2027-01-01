@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -28,6 +29,7 @@ class Employee extends Model
         'base_salary_rm',
         'allowance_rm',
         'ot_exception_reason',
+        'is_shift_worker',
         'annual_leave_balance',
         'medical_leave_balance',
         'hired_at',
@@ -39,6 +41,7 @@ class Employee extends Model
             'base_salary_rm' => 'decimal:2',
             'allowance_rm' => 'decimal:2',
             'ot_eligible' => 'boolean',
+            'is_shift_worker' => 'boolean',
             'annual_leave_balance' => 'integer',
             'medical_leave_balance' => 'integer',
             'hired_at' => 'date',
@@ -58,6 +61,21 @@ class Employee extends Model
     public function monthlyWages(): float
     {
         return round((float) $this->base_salary_rm + (float) $this->allowance_rm, 2);
+    }
+
+    /**
+     * Everybody for HR Admin, the assigned team for a Manager, and always the user's own record.
+     */
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        return $user->isHrAdmin() ? $query : $query->where(fn (Builder $q) => $q
+            ->where('employees.user_id', $user->id)
+            ->when($user->isManager(), fn (Builder $team) => $team->orWhereHas('department', fn (Builder $d) => $d->where('manager_user_id', $user->id))));
+    }
+
+    public function isVisibleTo(User $user): bool
+    {
+        return self::withTrashed()->whereKey($this->id)->visibleTo($user)->exists();
     }
 
     public function user(): BelongsTo

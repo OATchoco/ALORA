@@ -16,7 +16,7 @@ class EmployeeController extends Controller
 {
     public function index(Request $request): View
     {
-        $query = Employee::with('department')->orderBy('employee_code');
+        $query = Employee::with('department')->visibleTo($request->user())->orderBy('employee_code');
 
         if ($request->filled('department_id')) {
             $query->where('department_id', $request->integer('department_id'));
@@ -40,13 +40,15 @@ class EmployeeController extends Controller
 
         return view('employees.index', [
             'employees' => $query->paginate(10)->withQueryString(),
-            'departments' => Department::orderBy('name')->get(),
+            'departments' => Department::visibleTo($request->user())->orderBy('name')->get(),
             'filters' => $request->only(['department_id', 'status', 'search']),
         ]);
     }
 
     public function show(Request $request, Employee $employee): View
     {
+        abort_unless($employee->isVisibleTo($request->user()), 403, 'This employee is not in your team.');
+
         $relations = [
             'department',
             'shifts' => fn ($q) => $q->orderByDesc('shift_date')->take(10),
@@ -84,17 +86,8 @@ class EmployeeController extends Controller
     {
         $validated = $request->validate([
             'employee_code' => ['required', 'string', 'max:20', 'unique:employees,employee_code'],
-            'department_id' => ['required', 'exists:departments,id'],
-            'full_name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:120', 'unique:employees,email'],
-            'position' => ['required', 'string', 'max:100'],
-            'employment_status' => ['required', Rule::in(['active', 'probation', 'inactive'])],
-            'base_salary_rm' => ['required', 'numeric', 'min:1500', 'max:100000'],
-            'allowance_rm' => ['required', 'numeric', 'min:0', 'max:50000'],
-            'ot_exception_reason' => ['nullable', 'string', 'max:160'],
-            'annual_leave_balance' => ['required', 'integer', 'min:0', 'max:60'],
-            'medical_leave_balance' => ['required', 'integer', 'min:0', 'max:60'],
-            'hired_at' => ['required', 'date'],
+            ...$this->profileRules(),
         ]);
 
         $employee = Employee::create($validated);
@@ -113,59 +106,22 @@ class EmployeeController extends Controller
             ->with('status', "Employee {$employee->employee_code} ({$employee->full_name}) added successfully.");
     }
 
-    public function edit(Request $request, Employee $employee): View
+    public function edit(Employee $employee): View
     {
-        $employee->load('department');
-        $isHrAdmin = $request->user()->isHrAdmin();
-
-        if (! $isHrAdmin && ! $this->canManagerEdit($employee)) {
-            abort(403, 'Managers can only update Operations and Engineering staff profiles.');
-        }
-
-        $departments = $isHrAdmin
-            ? Department::orderBy('name')->get()
-            : Department::whereIn('code', ['OPS', 'ENG'])->orderBy('name')->get();
-
         return view('employees.form', [
             'employee' => $employee,
-            'departments' => $departments,
+            'departments' => Department::orderBy('name')->get(),
             'isEdit' => true,
         ]);
     }
 
     public function update(Request $request, Employee $employee): RedirectResponse
     {
-        $employee->load('department');
-        $isHrAdmin = $request->user()->isHrAdmin();
-
-        if (! $isHrAdmin && ! $this->canManagerEdit($employee)) {
-            abort(403, 'Managers can only update Operations and Engineering staff profiles.');
-        }
-
-        $allowedDeptIds = $isHrAdmin
-            ? Department::pluck('id')->all()
-            : Department::whereIn('code', ['OPS', 'ENG'])->pluck('id')->all();
-
-        $rules = [
+        $validated = $request->validate([
             'employee_code' => ['required', 'string', 'max:20', Rule::unique('employees', 'employee_code')->ignore($employee->id)],
-            'department_id' => ['required', Rule::in($allowedDeptIds)],
-            'full_name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:120', Rule::unique('employees', 'email')->ignore($employee->id)],
-            'position' => ['required', 'string', 'max:100'],
-            'employment_status' => ['required', Rule::in(['active', 'probation', 'inactive'])],
-            'annual_leave_balance' => ['required', 'integer', 'min:0', 'max:60'],
-            'medical_leave_balance' => ['required', 'integer', 'min:0', 'max:60'],
-            'hired_at' => ['required', 'date'],
-        ];
-
-        // Strictly restrict RM salary & allowance edits to HR Admin only
-        if ($isHrAdmin) {
-            $rules['base_salary_rm'] = ['required', 'numeric', 'min:1500', 'max:100000'];
-            $rules['allowance_rm'] = ['required', 'numeric', 'min:0', 'max:50000'];
-            $rules['ot_exception_reason'] = ['nullable', 'string', 'max:160'];
-        }
-
-        $validated = $request->validate($rules);
+            ...$this->profileRules(),
+        ]);
 
         $employee->update($validated);
 
@@ -174,18 +130,33 @@ class EmployeeController extends Controller
             'event_type' => 'crud_employee_updated',
             'user_role' => $request->user()->role,
             'intent' => 'employee_crud',
-            'rbac_scope_checked' => $isHrAdmin ? 'hr_admin' : 'manager (OPS/ENG Profile Only)',
+            'rbac_scope_checked' => 'hr_admin',
             'status' => 'executed',
-            'details' => ($isHrAdmin ? 'HR Admin updated' : 'Manager updated non-salary profile for')." {$employee->employee_code} ({$employee->full_name}).",
+            'details' => "HR Admin updated {$employee->employee_code} ({$employee->full_name}).",
         ]);
 
         return redirect()->route('employees.index')
             ->with('status', "Employee {$employee->employee_code} updated successfully.");
     }
 
-    private function canManagerEdit(Employee $employee): bool
+    /**
+     * @return array<string, list<mixed>>
+     */
+    private function profileRules(): array
     {
-        return in_array($employee->department?->code, ['OPS', 'ENG'], true);
+        return [
+            'department_id' => ['required', 'exists:departments,id'],
+            'full_name' => ['required', 'string', 'max:120'],
+            'position' => ['required', 'string', 'max:100'],
+            'employment_status' => ['required', Rule::in(['active', 'probation', 'inactive'])],
+            'base_salary_rm' => ['required', 'numeric', 'min:1500', 'max:100000'],
+            'allowance_rm' => ['required', 'numeric', 'min:0', 'max:50000'],
+            'ot_exception_reason' => ['nullable', 'string', 'max:160'],
+            'is_shift_worker' => ['sometimes', 'boolean'],
+            'annual_leave_balance' => ['required', 'integer', 'min:0', 'max:60'],
+            'medical_leave_balance' => ['required', 'integer', 'min:0', 'max:60'],
+            'hired_at' => ['required', 'date'],
+        ];
     }
 
     /**

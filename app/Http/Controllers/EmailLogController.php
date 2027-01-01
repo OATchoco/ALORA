@@ -10,9 +10,10 @@ use Illuminate\View\View;
 
 class EmailLogController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
         $emails = EmailLog::with(['staffRequest.employee', 'actionRequest'])
+            ->visibleTo($request->user())
             ->latest()
             ->paginate(12);
 
@@ -27,8 +28,10 @@ class EmailLogController extends Controller
         ]);
     }
 
-    public function show(EmailLog $emailLog): View
+    public function show(Request $request, EmailLog $emailLog): View
     {
+        abort_unless(EmailLog::whereKey($emailLog->id)->visibleTo($request->user())->exists(), 403, 'This email is not about your team.');
+
         $emailLog->load(['staffRequest.employee.department', 'actionRequest']);
 
         return view('emails.show', [

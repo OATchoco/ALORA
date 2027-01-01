@@ -13,7 +13,6 @@
         3 => 'bg-[#30302a] text-[#f5f5eb]',
         default => 'bg-[#f5f5eb] text-[#14140f]',
     };
-    $showPayrollTable = !($action->action_type === 'payroll_draft' && !auth()->user()->isHrAdmin());
 @endphp
 
 <div class="space-y-8 max-w-4xl">
@@ -22,7 +21,10 @@
             &larr; Back to HR Dashboard
         </a>
         <div class="flex items-center gap-3">
-                            @if(auth()->user()->isHrAdmin() && $action->canRollBack())
+                            @if($action->action_type === 'payroll_draft' && $action->status === 'approved')
+                                <a href="{{ route('payroll.export', $action) }}" class="px-5 py-2 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[13px] font-medium text-[#14140f]">Download Payroll (CSV)</a>
+                            @endif
+                            @if($action->canRollBack())
                                 <form method="POST" action="{{ route('actions.rollback', $action) }}" onsubmit="return confirm('Roll back Action #{{ $action->id }}? The roster and leave balance return to how they were before it.');" class="inline">
                                     @csrf
                                     <button type="submit" class="px-5 py-2 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[13px] font-medium text-[#14140f] cursor-pointer">Rollback</button>
@@ -61,7 +63,6 @@
 
     <!-- Payload Preview -->
     @if(!empty($action->payload['rows']))
-        @if($showPayrollTable)
             <section class="rounded-[28px] border border-[#d2d2c8] bg-[#ffffff] overflow-hidden">
                 <div class="px-6 py-4 bg-[#f5f5eb] border-b border-[#d2d2c8]">
                     <h2 class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Action Draft Payload</h2>
@@ -91,12 +92,6 @@
                     @endif
                 </div>
             </section>
-        @else
-            <div class="rounded-[28px] bg-[#14140f] text-[#f5f5eb] p-7">
-                <span class="px-3 py-1 rounded-full bg-[#beff50] text-[#14140f] text-[10px] font-medium uppercase tracking-[0.1em]">RBAC Protected</span>
-                <p class="text-[14px] text-[#d2d2c8] mt-3">Payroll draft line items are restricted to HR Admin clearance.</p>
-            </div>
-        @endif
     @endif
 
     <!-- Mamdani Fuzzy Trace -->

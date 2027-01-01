@@ -22,9 +22,16 @@ class AloraAgentService
     /** POL-ATT-02: arrivals more than 15 minutes late, within a 14-day rolling window. */
     private const LATE_MINUTES_ALLOWED = 15;
 
-    private const LATE_WINDOW_DAYS = 14;
+    public const LATE_WINDOW_DAYS = 14;
+
+    private const LATE_COUNT_FLAGGED = 2;
 
     private const MONTH_NAMES = '\b(january|february|march|april|may|june|july|august|september|october|november|december)\b';
+
+    /** Action type of the Generate Shift Draft button. */
+    private const COPY_WEEK = 'shift_draft_copy';
+
+    public const ROSTER_HEADERS = ['Code', 'Employee', 'Date', 'Shift', 'Hours', 'Break'];
 
     private bool $isReadByGemini = false;
 
@@ -39,7 +46,8 @@ class AloraAgentService
         private readonly StaffRequestService $staffRequests,
         private readonly StaffRequestPromptParser $requestParser,
         private readonly GeminiService $gemini,
-        private readonly PayrollService $payroll
+        private readonly PayrollService $payroll,
+        private readonly ScheduleComplianceService $compliance
     ) {}
 
     /**
@@ -85,7 +93,7 @@ class AloraAgentService
             'schedule_shifts' => $this->handleShiftSchedulingAction($user, $prompt, $normalized),
             'attendance_anomalies' => $this->handleAttendanceAnomalyAction($user, $prompt, $normalized),
             'policy_question' => $this->handlePolicyRagQuery($user, $prompt, strtolower($prompt.' '.implode(' ', $fields['search_terms']))),
-            default => $this->plainReply('other', implode(', ', $user->allowedPolicyScopes()), 'I can help with leave, shift swaps, overtime claims and HR policy questions'.($user->isStaff() ? '' : ', and with rosters and attendance checks').'. What would you like to do?'),
+            default => $this->plainReply('other', implode(', ', $user->allowedPolicyScopes()), 'I can help with leave, shift swaps, overtime claims and HR policy questions'.($user->isHrAdmin() ? ', and with rosters, attendance checks and payroll drafts' : '').'. What would you like to do?'),
         };
     }
 
@@ -232,9 +240,9 @@ class AloraAgentService
      */
     private function handleShiftSchedulingAction(User $user, string $prompt, string $normalized): array
     {
-        $scopeChecked = 'manager / hr_admin (Shift Scheduling)';
+        $scopeChecked = 'hr_admin (Shift Scheduling)';
 
-        if ($user->isStaff()) {
+        if (! $user->isHrAdmin()) {
             AuditLog::create([
                 'user_id' => $user->id,
                 'event_type' => 'rbac_blocked',
@@ -243,7 +251,7 @@ class AloraAgentService
                 'rbac_scope_checked' => $scopeChecked,
                 'status' => 'blocked',
                 'prompt_text' => $prompt,
-                'details' => 'Staff role cannot auto-generate departmental shift rosters.',
+                'details' => 'Only HR Admin can auto-generate departmental shift rosters.',
             ]);
 
             return [
@@ -252,7 +260,7 @@ class AloraAgentService
                 'rbac_scope_checked' => $scopeChecked,
                 'rbac_allowed' => false,
                 'fuzzy' => null,
-                'message' => 'Access Denied (Pre-Retrieval RBAC): Scheduling departmental shifts requires Manager or HR Admin role. Staff accounts can only view policies and personal schedules.',
+                'message' => 'Access Denied (Pre-Retrieval RBAC): Scheduling departmental shifts requires the HR Admin role.',
                 'table' => null,
                 'citations' => [],
                 'action_request_id' => null,
@@ -261,7 +269,7 @@ class AloraAgentService
 
         $this->attendanceSim->syncIfDue();
 
-        $department = $this->departmentFor($user, $normalized);
+        $department = $this->departmentFor($normalized);
 
         if (! $department) {
             return $this->plainReply('shift_scheduling', $scopeChecked, 'Which department is this for: '.Department::orderBy('name')->pluck('name')->join(', ', ' or ').'?');
@@ -307,7 +315,6 @@ class AloraAgentService
                 $prompt,
                 'roster',
                 [
-                    'department' => $this->resolveDepartment($normalized) !== null,
                     'week' => preg_match('/\bnext week|\b(minggu|pekan) (depan|hadapan)/', $normalized) === 1,
                 ],
                 1,
@@ -328,11 +335,119 @@ class AloraAgentService
     }
 
     /**
+     * What copying the previous week would add, without saving anything.
+     *
+     * @return array{rows: list<list<string>>, violations: list<string>}
+     */
+    public function previewWeekCopy(User $user, Department $department, Carbon $from): array
+    {
+        DB::beginTransaction();
+
+        try {
+            $shifts = $this->saveWeekCopy($user, $department, $from);
+
+            return [
+                'rows' => $shifts->map(fn (Shift $shift) => $this->rosterRow($shift))->all(),
+                'violations' => $shifts->unique('employee_id')->flatMap(fn (Shift $shift) => $this->compliance->violations($shift->employee, $shift->shift_date))->values()->all(),
+            ];
+        } finally {
+            DB::rollBack();
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function copyPreviousWeek(User $user, Department $department, Carbon $from): array
+    {
+        $scopeChecked = 'hr_admin (Shift Scheduling)';
+        $week = $from->format('d M Y');
+
+        if ($this->previewWeekCopy($user, $department, $from)['rows'] === []) {
+            return $this->plainReply('shift_scheduling', $scopeChecked, "There is nothing to copy into the week of {$week} for {$department->name}.");
+        }
+
+        $count = 0;
+        $outcome = $this->carryOut($user, 'Generate Shift Draft button', '', self::COPY_WEEK, $scopeChecked, $department, $from, $from->copy()->addDays(6), null, function () use ($user, $department, $from, $week, &$count): array {
+            $shifts = $this->saveWeekCopy($user, $department, $from);
+            $count = $shifts->count();
+
+            return [
+                'title' => "Shift Draft — {$department->name} (Week of {$week})",
+                'summary' => "{$count} shifts copied from the previous week for {$department->name}.",
+                'headers' => self::ROSTER_HEADERS,
+                'rows' => $shifts->map(fn (Shift $shift) => $this->rosterRow($shift))->all(),
+                'payload' => ['department' => $department->name, 'week_start' => $from->toDateString(), 'shifts_committed' => $count],
+            ];
+        }, fn (int $added, int $changed) => [
+            'confidence' => ActionRiskService::FORM_CONFIDENCE,
+            'impact' => $this->risk->rosterImpact($added, $changed),
+            'category' => 'roster',
+        ]);
+
+        return $this->outcomeReply($outcome, $scopeChecked, "Copied {$count} shifts for {$department->name} into the week of {$week}.");
+    }
+
+    /**
+     * Repeat last week's shifts for everybody who is still active, not on leave and not rostered yet on that day.
+     *
+     * @return Collection<int, Shift>
+     */
+    private function saveWeekCopy(User $user, Department $department, Carbon $from): Collection
+    {
+        $key = fn (int $employeeId, Carbon $date): string => $employeeId.'|'.$date->toDateString();
+        $to = $from->copy()->addDays(6)->toDateString();
+
+        $taken = Shift::whereDate('shift_date', '>=', $from->toDateString())->whereDate('shift_date', '<=', $to)->get()
+            ->concat(AttendanceLog::where('status', 'on_leave')->whereDate('attendance_date', '>=', $from->toDateString())->whereDate('attendance_date', '<=', $to)->get())
+            ->map(fn (Shift|AttendanceLog $record) => $key($record->employee_id, $record->shift_date ?? $record->attendance_date))
+            ->flip();
+
+        return Shift::with('employee')
+            ->where('department_id', $department->id)
+            ->where('status', '!=', 'cancelled')
+            ->whereDate('shift_date', '>=', $from->copy()->subWeek()->toDateString())
+            ->whereDate('shift_date', '<', $from->toDateString())
+            ->whereHas('employee', fn ($q) => $q->withoutTrashed()->where('department_id', $department->id)->where('employment_status', '!=', 'inactive'))
+            ->orderBy('shift_date')
+            ->orderBy('employee_id')
+            ->get()
+            ->reject(fn (Shift $shift) => $taken->has($key($shift->employee_id, $shift->shift_date->copy()->addWeek())))
+            ->map(function (Shift $shift) use ($user): Shift {
+                $copy = $shift->replicate()->fill([
+                    'shift_date' => $shift->shift_date->copy()->addWeek()->toDateString(),
+                    'status' => 'scheduled',
+                    'created_by_user_id' => $user->id,
+                    'auto_generated' => true,
+                ]);
+                $copy->save();
+
+                return $copy;
+            })
+            ->values();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function rosterRow(Shift $shift): array
+    {
+        return [
+            $shift->employee->employee_code,
+            $shift->employee->full_name,
+            $shift->shift_date->format('D, d M Y'),
+            $shift->is_rest_day ? 'Rest day' : ucfirst($shift->shift_type),
+            $shift->is_rest_day ? '—' : substr($shift->start_time, 0, 5).' - '.substr($shift->end_time, 0, 5),
+            $shift->break_minutes.' min',
+        ];
+    }
+
+    /**
      * Try a roster change, score what it really changes, then keep it or turn it into a draft for approval.
      *
      * @param  \Closure(): array<string, mixed>  $apply  makes the change and describes it
      * @param  \Closure(int, int): array<string, mixed>  $inputs  fuzzy inputs from the shifts added and changed
-     * @return array{action: ActionRequest, fuzzy: array<string, mixed>, is_done: bool}
+     * @return array{action: ActionRequest, fuzzy: array<string, mixed>, is_done: bool}|array{violations: list<string>}
      */
     private function carryOut(User $user, string $prompt, string $normalized, string $intent, string $scopeChecked, Department $department, Carbon $from, Carbon $to, ?Employee $employee, \Closure $apply, \Closure $inputs): array
     {
@@ -351,6 +466,13 @@ class AloraAgentService
             try {
                 $result = $apply();
                 $changes = $this->rollback->changes($before, $this->rollback->capture($department, $from, $to, $employee));
+
+                if ($violations = $this->brokenLimits($changes['shifts'])) {
+                    DB::rollBack();
+
+                    return ['violations' => $violations];
+                }
+
                 $added = count(array_filter($changes['shifts'], fn (array $change) => $change['before'] === null));
                 $fuzzy = $this->risk->assess(...[
                     ...$inputs($added, count($changes['shifts']) - $added),
@@ -417,7 +539,18 @@ class AloraAgentService
             return ['action' => $action, 'fuzzy' => $fuzzy, 'is_done' => $isDone];
         });
 
-        if (! $outcome['is_done']) {
+        if (isset($outcome['violations'])) {
+            AuditLog::create([
+                'user_id' => $user->id,
+                'event_type' => 'policy_blocked',
+                'user_role' => $user->role,
+                'intent' => $intent,
+                'rbac_scope_checked' => $scopeChecked,
+                'status' => 'blocked',
+                'prompt_text' => $prompt,
+                'details' => 'Hard policy gate, nothing changed: '.implode(' ', $outcome['violations']),
+            ]);
+        } elseif (! $outcome['is_done']) {
             $this->alerts->waitingForReview($outcome['action']);
         }
 
@@ -425,11 +558,35 @@ class AloraAgentService
     }
 
     /**
-     * @param  array{action: ActionRequest, fuzzy: array<string, mixed>, is_done: bool}  $outcome
+     * Employment Act limits that the changed shifts would break. They are checked before any score counts.
+     *
+     * @param  list<array{id: int, before: array<string, mixed>|null, after: array<string, mixed>|null}>  $changes
+     * @return list<string>
+     */
+    private function brokenLimits(array $changes): array
+    {
+        return collect($changes)
+            ->pluck('after')
+            ->filter(fn (?array $shift) => $shift !== null && $shift['status'] !== 'cancelled' && ! $shift['is_rest_day'])
+            ->unique(fn (array $shift) => $shift['employee_id'].'|'.Carbon::parse($shift['shift_date'])->startOfWeek(Carbon::MONDAY)->toDateString())
+            ->flatMap(fn (array $shift) => $this->compliance->violations(Employee::findOrFail($shift['employee_id']), Carbon::parse($shift['shift_date'])))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  array{action: ActionRequest, fuzzy: array<string, mixed>, is_done: bool}|array{violations: list<string>}  $outcome
      * @return array<string, mixed>
      */
     private function outcomeReply(array $outcome, string $scopeChecked, string $doneMessage): array
     {
+        if (isset($outcome['violations'])) {
+            return [
+                ...$this->plainReply('roster_change', $scopeChecked, "Blocked by the Employment Act 1955 limits, so nothing was changed or saved as a draft.\n".implode("\n", $outcome['violations'])),
+                'status' => 'policy_blocked',
+            ];
+        }
+
         ['action' => $action, 'fuzzy' => $fuzzy, 'is_done' => $isDone] = $outcome;
         $tier = $fuzzy['autonomy_tier'];
 
@@ -464,6 +621,7 @@ class AloraAgentService
 
         try {
             $reply = match ($action->action_type) {
+                self::COPY_WEEK => $this->copyPreviousWeek($reviewer, $action->department, Carbon::parse($draft['from'])),
                 'shift_scheduling' => $this->handleShiftSchedulingAction($reviewer, $draft['prompt'], $draft['normalized']),
                 'leave_and_reschedule' => $this->handleLeaveAndRescheduleAction($reviewer, $draft['prompt'], $draft['normalized']),
                 'leave_cancel_and_reschedule' => $this->handleCancelLeaveAndRescheduleAction($reviewer, $draft['prompt'], $draft['normalized']),
@@ -494,12 +652,12 @@ class AloraAgentService
     /**
      * @return array{value: float, basis: string}
      */
-    private function leaveConfidence(string $prompt, string $normalized): array
+    private function leaveConfidence(string $prompt, string $normalized, Employee $employee): array
     {
         $dates = array_unique(array_map(fn (Carbon $date) => $date->toDateString(), $this->requestParser->dates($normalized)));
 
         // Only one day can be handled at a time, so a second date makes the message unclear
-        return $this->risk->confidence($prompt, 'roster', ['employee' => true, 'date' => true], $this->requestParser->countNamedEmployees($normalized), $this->isReadByGemini, count($dates) > 1);
+        return $this->risk->confidence($prompt, 'roster', ['date' => $this->requestParser->hasExactDate($prompt)], $this->requestParser->countNamedEmployees($normalized), $this->isReadByGemini, count($dates) > 1, $this->requestParser->isFullName($prompt, $employee));
     }
 
     /**
@@ -507,9 +665,9 @@ class AloraAgentService
      */
     private function handleLeaveAndRescheduleAction(User $user, string $prompt, string $normalized): array
     {
-        $scopeChecked = 'manager / hr_admin (Leave & Shift Reschedule)';
+        $scopeChecked = 'hr_admin (Leave & Shift Reschedule)';
 
-        if ($user->isStaff()) {
+        if (! $user->isHrAdmin()) {
             AuditLog::create([
                 'user_id' => $user->id,
                 'event_type' => 'rbac_blocked',
@@ -518,7 +676,7 @@ class AloraAgentService
                 'rbac_scope_checked' => $scopeChecked,
                 'status' => 'blocked',
                 'prompt_text' => $prompt,
-                'details' => 'Staff role cannot record leave deductions or reschedule departmental shifts.',
+                'details' => 'Only HR Admin can record leave deductions or reschedule departmental shifts.',
             ]);
 
             return [
@@ -527,7 +685,7 @@ class AloraAgentService
                 'rbac_scope_checked' => $scopeChecked,
                 'rbac_allowed' => false,
                 'fuzzy' => null,
-                'message' => 'Access Denied (Pre-Retrieval RBAC): Recording employee leave and rescheduling departmental shifts requires Manager or HR Admin clearance. This request was blocked before querying or updating MySQL.',
+                'message' => 'Access Denied (Pre-Retrieval RBAC): Recording employee leave and rescheduling departmental shifts requires HR Admin clearance. This request was blocked before querying or updating MySQL.',
                 'table' => null,
                 'citations' => [],
                 'action_request_id' => null,
@@ -550,7 +708,7 @@ class AloraAgentService
             ];
         }
 
-        if ($blocked = $this->blockOutsideOwnTeam($user, $employee, $prompt, 'leave_and_reschedule', $scopeChecked)) {
+        if ($blocked = $this->blockOwnLeave($user, $employee, $prompt, 'leave_and_reschedule', $scopeChecked)) {
             return $blocked;
         }
 
@@ -659,7 +817,7 @@ class AloraAgentService
                 ],
             ];
         }, fn (int $added, int $changed) => [
-            'confidence' => $this->leaveConfidence($prompt, $normalized),
+            'confidence' => $this->leaveConfidence($prompt, $normalized, $employee),
             'impact' => $this->risk->rosterImpact($added, $changed, ...$this->teamAway($department, $dateStr)),
             'category' => $leaveType === 'medical' ? 'medical_leave' : 'annual_leave',
         ]);
@@ -681,9 +839,9 @@ class AloraAgentService
      */
     private function handleCancelLeaveAndRescheduleAction(User $user, string $prompt, string $normalized): array
     {
-        $scopeChecked = 'manager / hr_admin (Leave Cancel & Reschedule)';
+        $scopeChecked = 'hr_admin (Leave Cancel & Reschedule)';
 
-        if ($user->isStaff()) {
+        if (! $user->isHrAdmin()) {
             AuditLog::create([
                 'user_id' => $user->id,
                 'event_type' => 'rbac_blocked',
@@ -692,7 +850,7 @@ class AloraAgentService
                 'rbac_scope_checked' => $scopeChecked,
                 'status' => 'blocked',
                 'prompt_text' => $prompt,
-                'details' => 'Staff role cannot cancel leave balances or reschedule departmental shifts.',
+                'details' => 'Only HR Admin can cancel leave balances or reschedule departmental shifts.',
             ]);
 
             return [
@@ -701,7 +859,7 @@ class AloraAgentService
                 'rbac_scope_checked' => $scopeChecked,
                 'rbac_allowed' => false,
                 'fuzzy' => null,
-                'message' => 'Access Denied (Pre-Retrieval RBAC): Cancelling leave records and rescheduling departmental shifts requires Manager or HR Admin clearance. To cancel your own pending request, open Requests and choose Cancel.',
+                'message' => 'Access Denied (Pre-Retrieval RBAC): Cancelling leave records and rescheduling departmental shifts requires HR Admin clearance. To cancel your own pending request, open Requests and choose Cancel.',
                 'table' => null,
                 'citations' => [],
                 'action_request_id' => null,
@@ -724,7 +882,7 @@ class AloraAgentService
             ];
         }
 
-        if ($blocked = $this->blockOutsideOwnTeam($user, $employee, $prompt, 'leave_cancel_and_reschedule', $scopeChecked)) {
+        if ($blocked = $this->blockOwnLeave($user, $employee, $prompt, 'leave_cancel_and_reschedule', $scopeChecked)) {
             return $blocked;
         }
 
@@ -815,7 +973,7 @@ class AloraAgentService
                 ],
             ];
         }, fn (int $added, int $changed) => [
-            'confidence' => $this->leaveConfidence($prompt, $normalized),
+            'confidence' => $this->leaveConfidence($prompt, $normalized, $employee),
             'impact' => $this->risk->rosterImpact($added, $changed),
             'category' => $leaveType === 'medical' ? 'medical_leave' : 'annual_leave',
         ]);
@@ -833,9 +991,9 @@ class AloraAgentService
      */
     private function handleAttendanceAnomalyAction(User $user, string $prompt, string $normalized): array
     {
-        $scopeChecked = 'manager / hr_admin (Attendance Monitoring)';
+        $scopeChecked = 'hr_admin (Attendance Monitoring)';
 
-        if ($user->isStaff()) {
+        if (! $user->isHrAdmin()) {
             AuditLog::create([
                 'user_id' => $user->id,
                 'event_type' => 'rbac_blocked',
@@ -844,7 +1002,7 @@ class AloraAgentService
                 'rbac_scope_checked' => $scopeChecked,
                 'status' => 'blocked',
                 'prompt_text' => $prompt,
-                'details' => 'Staff role cannot inspect departmental attendance anomaly reports.',
+                'details' => 'Only HR Admin can inspect departmental attendance anomaly reports.',
             ]);
 
             return [
@@ -853,7 +1011,7 @@ class AloraAgentService
                 'rbac_scope_checked' => $scopeChecked,
                 'rbac_allowed' => false,
                 'fuzzy' => null,
-                'message' => 'Access Denied (Pre-Retrieval RBAC): Departmental attendance anomaly reports are restricted to Manager and HR Admin roles.',
+                'message' => 'Access Denied (Pre-Retrieval RBAC): Departmental attendance anomaly reports are restricted to the HR Admin role.',
                 'table' => null,
                 'citations' => [],
                 'action_request_id' => null,
@@ -862,66 +1020,97 @@ class AloraAgentService
 
         $this->attendanceSim->syncIfDue();
 
-        $department = $this->departmentFor($user, $normalized);
+        $department = $this->departmentFor($normalized);
 
         if (! $department) {
             return $this->plainReply('attendance_anomaly_detection', $scopeChecked, 'Which department is this for: '.Department::orderBy('name')->pluck('name')->join(', ', ' or ').'?');
         }
 
-        $lateStats = AttendanceLog::query()
-            ->selectRaw('employee_id, COUNT(*) as late_count, SUM(late_minutes) as total_late_minutes, MAX(attendance_date) as last_late_date')
-            ->where('status', 'late')
-            ->where('late_minutes', '>', self::LATE_MINUTES_ALLOWED)
-            ->whereDate('attendance_date', '>', today()->subDays(self::LATE_WINDOW_DAYS)->toDateString())
+        return $this->checkAttendance(
+            $user,
+            $department,
+            today()->subDays(self::LATE_WINDOW_DAYS - 1),
+            today(),
+            $this->risk->confidence($prompt, 'attendance', ['department' => true], 1, $this->isReadByGemini),
+            $prompt
+        );
+    }
+
+    /**
+     * Flag repeated lateness, missed clock-outs and absences, and stage them as one report for HR Admin.
+     *
+     * @param  array{value: float, basis: string}  $confidence
+     * @return array<string, mixed>
+     */
+    public function checkAttendance(User $user, Department $department, Carbon $from, Carbon $to, array $confidence = ActionRiskService::FORM_CONFIDENCE, string $prompt = 'Check Attendance Anomaly button'): array
+    {
+        $scopeChecked = 'hr_admin (Attendance Monitoring)';
+        $period = "{$from->format('d M Y')} to {$to->format('d M Y')}";
+
+        $flagged = AttendanceLog::query()
+            ->selectRaw("employee_id,
+                SUM(CASE WHEN status = 'late' AND late_minutes > ? THEN 1 ELSE 0 END) as late_count,
+                SUM(CASE WHEN status = 'late' AND late_minutes > ? THEN late_minutes ELSE 0 END) as total_late_minutes,
+                SUM(CASE WHEN actual_in IS NOT NULL AND actual_out IS NULL AND attendance_date < ? THEN 1 ELSE 0 END) as missed_clock_outs,
+                SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absences", [self::LATE_MINUTES_ALLOWED, self::LATE_MINUTES_ALLOWED, today()->toDateString()])
+            ->whereDate('attendance_date', '>=', $from->toDateString())
+            ->whereDate('attendance_date', '<=', $to->toDateString())
             ->whereHas('employee', fn ($q) => $q->where('department_id', $department->id))
             ->groupBy('employee_id')
-            ->havingRaw('COUNT(*) >= 2')
             ->with('employee')
-            ->get();
+            ->get()
+            ->filter(fn (AttendanceLog $row) => $row->late_count >= self::LATE_COUNT_FLAGGED || $row->missed_clock_outs > 0 || $row->absences > 0)
+            ->values();
 
-        if ($lateStats->isEmpty()) {
-            return $this->plainReply('attendance_anomaly_detection', $scopeChecked, "Nobody in {$department->name} was more than ".self::LATE_MINUTES_ALLOWED.' minutes late twice or more in the last '.self::LATE_WINDOW_DAYS.' days, so there is nothing to approve.');
+        if ($flagged->isEmpty()) {
+            return $this->plainReply('attendance_anomaly_detection', $scopeChecked, "No anomalies in {$department->name} from {$period}: no repeated lateness over ".self::LATE_MINUTES_ALLOWED.' minutes, missed clock-out or absence, so there is nothing to approve.');
         }
 
-        // POL-ATT-02 always asks a person first. A high score also locks the draft for HR Admin.
+        // POL-ATT-02 always asks a person first. A high score makes it an escalation.
         $fuzzy = $this->risk->assess(
-            $this->risk->confidence($prompt, 'attendance', ['department' => $this->resolveDepartment($normalized) !== null], 1, $this->isReadByGemini),
-            $this->risk->attendanceImpact($lateStats->count(), Employee::where('department_id', $department->id)->count(), (int) $lateStats->max('late_count')),
+            $confidence,
+            $this->risk->attendanceImpact(
+                $flagged->count(),
+                Employee::where('department_id', $department->id)->count(),
+                (int) $flagged->max(fn (AttendanceLog $row) => $row->late_count + $row->missed_clock_outs + $row->absences)
+            ),
             'attendance'
         );
         $tier = $fuzzy['autonomy_tier'];
+        $headers = ['Code', 'Employee', 'Position', 'Late Count', 'Total Late', 'Missed Clock-Outs', 'Absences', 'Recommended Action'];
 
-        [$minutes, $days] = [self::LATE_MINUTES_ALLOWED, self::LATE_WINDOW_DAYS];
-
-        $rows = $lateStats->map(function ($row) {
-            $severity = $row->late_count >= 3 ? 'High (Formal Coaching)' : 'Moderate (Verbal Reminder)';
-
-            return [
-                $row->employee->employee_code,
-                $row->employee->full_name,
-                $row->employee->position,
-                $row->late_count.' times',
-                $row->total_late_minutes.' mins',
-                $severity,
-            ];
-        })->all();
+        $rows = $flagged->map(fn (AttendanceLog $row): array => [
+            $row->employee->employee_code,
+            $row->employee->full_name,
+            $row->employee->position,
+            $row->late_count.' times',
+            $row->total_late_minutes.' mins',
+            (string) $row->missed_clock_outs,
+            (string) $row->absences,
+            match (true) {
+                $row->late_count >= 3 => 'High (Formal Coaching)',
+                $row->late_count >= self::LATE_COUNT_FLAGGED => 'Moderate (Verbal Reminder)',
+                default => 'Check the record with the employee',
+            },
+        ])->all();
 
         $actionRequest = ActionRequest::create([
             'requested_by_user_id' => $user->id,
             'department_id' => $department->id,
             'action_type' => 'attendance_anomaly_report',
-            'title' => "Attendance Anomaly Draft — {$department->name} ({$lateStats->count()} Staff Flagged)",
-            'summary' => "Detected {$lateStats->count()} employee(s) in {$department->name} with repeated lateness (2 or more arrivals over {$minutes} minutes late in {$days} days). Draft notice queued for Manager/HR confirmation before issuing coaching advisories.",
+            'title' => "Attendance Anomaly Draft — {$department->name} ({$flagged->count()} Staff Flagged)",
+            'summary' => "{$flagged->count()} employee(s) in {$department->name} with repeated lateness (".self::LATE_COUNT_FLAGGED.' or more arrivals over '.self::LATE_MINUTES_ALLOWED." minutes late), a missed clock-out or an absence from {$period}. No coaching email is sent before HR Admin approves.",
             'risk_score' => $fuzzy['risk_score'],
-            'autonomy_tier' => $fuzzy['autonomy_tier'],
+            'autonomy_tier' => $tier,
             'tier_label' => $fuzzy['tier_label'],
             'status' => $tier === 3 ? 'pending_hitl' : 'pending_approval',
             'fuzzy_inputs' => $fuzzy['inputs'],
             'fuzzy_trace' => $fuzzy['fired_rules'],
             'payload' => [
                 'department' => $department->name,
-                'flagged_count' => $lateStats->count(),
-                'headers' => ['Code', 'Employee', 'Position', 'Late Count', 'Total Late', 'Recommended Action'],
+                'period' => $period,
+                'flagged_count' => $flagged->count(),
+                'headers' => $headers,
                 'rows' => $rows,
                 'basis' => $fuzzy['basis'],
             ],
@@ -936,11 +1125,11 @@ class AloraAgentService
             'intent' => 'attendance_anomaly_detection',
             'rbac_scope_checked' => $scopeChecked,
             'risk_score' => $fuzzy['risk_score'],
-            'autonomy_tier' => $fuzzy['autonomy_tier'],
+            'autonomy_tier' => $tier,
             'status' => 'pending',
             'prompt_text' => $prompt,
-            'details' => "Tier {$tier} Draft Created (Action #{$actionRequest->id}): Flagged {$lateStats->count()} employee(s) in {$department->name} for approval.",
-            'metadata' => ['flagged_count' => $lateStats->count()],
+            'details' => "Tier {$tier} Draft Created (Action #{$actionRequest->id}): Flagged {$flagged->count()} employee(s) in {$department->name} for approval.",
+            'metadata' => ['flagged_count' => $flagged->count(), 'period' => $period],
         ]);
 
         return [
@@ -949,11 +1138,8 @@ class AloraAgentService
             'rbac_scope_checked' => $scopeChecked,
             'rbac_allowed' => true,
             'fuzzy' => $fuzzy,
-            'message' => "Tier {$tier} Draft for Approval (Action #{$actionRequest->id}): Detected {$lateStats->count()} repeated-lateness anomaly(ies) in {$department->name}. No warning emails were sent automatically — please review and approve/reject in the Dashboard HITL Queue.",
-            'table' => [
-                'headers' => ['Code', 'Employee', 'Position', 'Late Count', 'Total Late', 'Recommended Action'],
-                'rows' => $rows,
-            ],
+            'message' => "Tier {$tier} Draft for Approval (Action #{$actionRequest->id}): {$flagged->count()} employee(s) flagged in {$department->name} from {$period}. No warning emails were sent. Please review the draft on the dashboard.",
+            'table' => ['headers' => $headers, 'rows' => $rows],
             'citations' => ['POL-ATT-02 (Attendance & Repeated Lateness Protocol)'],
             'action_request_id' => $actionRequest->id,
         ];
@@ -994,12 +1180,27 @@ class AloraAgentService
 
         $month = $this->payrollMonth($prompt);
 
+        return $this->draftPayroll(
+            $user,
+            $month,
+            $this->risk->confidence($prompt, 'payroll', ['month' => preg_match('/\bmonth(ly)?\b|\bbulan\b|'.self::MONTH_NAMES.'/i', $prompt) === 1], 1, $this->isReadByGemini),
+            $prompt
+        );
+    }
+
+    /**
+     * @param  array{value: float, basis: string}  $confidence
+     * @return array<string, mixed>
+     */
+    public function draftPayroll(User $user, Carbon $month, array $confidence = ActionRiskService::FORM_CONFIDENCE, string $prompt = 'Generate Payroll Draft button'): array
+    {
+        $scopeChecked = 'hr_admin (Payroll Processing)';
+
         if ($existing = $this->payroll->existingBatch($month)) {
             return $this->existingPayrollReply($existing, $month, $scopeChecked);
         }
 
         try {
-            $confidence = $this->risk->confidence($prompt, 'payroll', ['month' => preg_match('/\bmonth(ly)?\b|\bbulan\b|'.self::MONTH_NAMES.'/i', $prompt) === 1], 1, $this->isReadByGemini);
             $batch = $this->payroll->createBatch($user, $month, $confidence);
         } catch (UniqueConstraintViolationException) {
             // Another HR Admin drafted the same month at the same moment
@@ -1010,13 +1211,15 @@ class AloraAgentService
 
         $this->alerts->waitingForReview($batch);
         $fuzzy = $batch->payload['fuzzy'];
+        $tier = $fuzzy['autonomy_tier'];
+        $status = $tier === 3 ? 'tier3_hitl_escalated' : 'tier2_draft_created';
         $payPeriod = $batch->payload['pay_period'];
         $totalNet = number_format($batch->payload['total_net_rm'], 2);
 
         AuditLog::create([
             'user_id' => $user->id,
             'action_request_id' => $batch->id,
-            'event_type' => 'tier3_hitl_escalated',
+            'event_type' => $status,
             'user_role' => $user->role,
             'intent' => 'payroll_drafting',
             'rbac_scope_checked' => $scopeChecked,
@@ -1024,12 +1227,12 @@ class AloraAgentService
             'autonomy_tier' => $fuzzy['autonomy_tier'],
             'status' => 'pending',
             'prompt_text' => $prompt,
-            'details' => "Tier 3 HITL Escalation (Action #{$batch->id}): Drafted {$payPeriod} payroll totaling RM {$totalNet}. Locked for HR Admin approval.",
+            'details' => "Tier {$tier} Draft (Action #{$batch->id}): Drafted {$payPeriod} payroll totaling RM {$totalNet}. Locked for HR Admin approval.",
             'metadata' => ['pay_period' => $payPeriod, 'total_net_rm' => $batch->payload['total_net_rm']],
         ]);
 
         return [
-            'status' => 'tier3_hitl_escalated',
+            'status' => $status,
             'intent' => 'payroll_drafting',
             'rbac_scope_checked' => $scopeChecked,
             'rbac_allowed' => true,
@@ -1249,21 +1452,17 @@ class AloraAgentService
     }
 
     /**
-     * Nobody records or cancels their own leave directly, and a Manager only handles their own team.
+     * Nobody records or cancels their own leave directly.
      *
      * @return array<string, mixed>|null
      */
-    private function blockOutsideOwnTeam(User $user, Employee $employee, string $prompt, string $intent, string $scopeChecked): ?array
+    private function blockOwnLeave(User $user, Employee $employee, string $prompt, string $intent, string $scopeChecked): ?array
     {
-        $isSelf = $employee->user_id === $user->id;
-
-        if (! $isSelf && ($user->isHrAdmin() || $employee->department->manager_user_id === $user->id)) {
+        if ($employee->user_id !== $user->id) {
             return null;
         }
 
-        $message = $isSelf
-            ? 'You cannot record or cancel your own leave directly. Please submit a request so that another approver can decide.'
-            : "Access Denied: {$employee->full_name} is not in your team.";
+        $message = 'You cannot record or cancel your own leave directly. Please submit a request so that another approver can decide.';
 
         AuditLog::create([
             'user_id' => $user->id,
@@ -1383,13 +1582,11 @@ class AloraAgentService
     }
 
     /**
-     * The department of the draft being approved, the one in the message, or the one that the user manages.
+     * The department of the draft being approved, or the one in the message. Without one, ALORA asks.
      */
-    private function departmentFor(User $user, string $normalized): ?Department
+    private function departmentFor(string $normalized): ?Department
     {
-        return $this->approvedDraft?->department
-            ?? $this->resolveDepartment($normalized)
-            ?? Department::where('manager_user_id', $user->id)->first();
+        return $this->approvedDraft?->department ?? $this->resolveDepartment($normalized);
     }
 
     private function resolveDepartment(string $normalized): ?Department

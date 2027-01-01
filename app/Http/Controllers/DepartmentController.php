@@ -12,10 +12,11 @@ use Illuminate\View\View;
 
 class DepartmentController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
         return view('departments.index', [
             'departments' => Department::with('manager')
+                ->visibleTo($request->user())
                 ->withCount(['employees', 'shifts', 'policyDocuments'])
                 ->orderBy('name')
                 ->get(),
@@ -24,6 +25,8 @@ class DepartmentController extends Controller
 
     public function show(Request $request, Department $department): View
     {
+        abort_unless($request->user()->isHrAdmin() || $department->manager_user_id === $request->user()->id, 403, 'This is not your team.');
+
         $allowedScopes = $request->user()->allowedPolicyScopes();
 
         $department->load([
@@ -40,7 +43,7 @@ class DepartmentController extends Controller
     public function create(): View
     {
         return view('departments.form', [
-            'department' => new Department(),
+            'department' => new Department,
             'managers' => User::whereIn('role', [User::ROLE_MANAGER, User::ROLE_HR_ADMIN])->orderBy('name')->get(),
             'isEdit' => false,
         ]);

@@ -42,13 +42,14 @@ class AloraPrototypeTest extends TestCase
         $this->get(route('fuzzy.index'))->assertForbidden();
         $this->get(route('audit.index'))->assertForbidden();
 
-        // Manager cannot access /fuzzy-simulator and does not see Tier 3 Payroll Draft on /dashboard
+        // Manager sees neither the simulator, the audit log nor the governance queue
         $manager = User::where('email', 'manager@alora.demo')->firstOrFail();
         $this->actingAs($manager)->get(route('fuzzy.index'))->assertForbidden();
+        $this->actingAs($manager)->get(route('audit.index'))->assertForbidden();
         $this->actingAs($manager)->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('Operations Manager Dashboard')
-            ->assertSee('Attendance Anomaly Draft')
+            ->assertSee('Team Dashboard')
+            ->assertDontSee('Attendance Anomaly Draft')
             ->assertDontSee('Monthly Payroll Draft');
 
         // HR Admin can access /fuzzy-simulator, /audit-logs, and full /dashboard including Payroll Draft
@@ -75,6 +76,14 @@ class AloraPrototypeTest extends TestCase
         $tier3 = $fuzzy->evaluate(0.92, 92, 95, 15);
         $this->assertSame(3, $tier3['autonomy_tier']);
         $this->assertGreaterThanOrEqual(60, $tier3['risk_score']);
+
+        // Nothing outside the input ranges may run by itself
+        $this->assertSame([3, 100.0], [$fuzzy->evaluate(NAN, 18, 15, 92)['autonomy_tier'], (float) $fuzzy->evaluate(0.94, 180, 15, 92)['risk_score']]);
+
+        // The band edges belong to the lower tier, and a policy floor never lowers a tier
+        $this->assertSame(1, $fuzzy->withMinimumTier($tier1, 1)['autonomy_tier']);
+        $this->assertSame(2, $fuzzy->withMinimumTier($tier1, 2)['autonomy_tier']);
+        $this->assertSame(3, $fuzzy->withMinimumTier($tier3, 2)['autonomy_tier']);
 
         // Fuzzy Simulator endpoint is restricted to HR Admin only
         $staff = User::where('email', 'staff@alora.demo')->firstOrFail();
@@ -130,14 +139,22 @@ class AloraPrototypeTest extends TestCase
             ->assertJsonPath('response.rbac_allowed', true);
     }
 
-    public function test_tier1_shift_scheduling_and_tier2_attendance_anomaly_and_tier3_payroll_hitl(): void
+    public function test_tier1_shift_scheduling_and_tier2_attendance_anomaly_and_payroll_approval(): void
     {
         $manager = User::where('email', 'manager@alora.demo')->firstOrFail();
         $admin = User::where('email', 'admin@alora.demo')->firstOrFail();
 
-        // Tier 1: Manager schedules next week's shifts -> auto-commits to shifts table
+        // Operations belong to HR Admin
+        foreach (["Schedule next week's shifts for Operations", 'Check attendance anomalies for Operations', 'Draft payroll for this month'] as $prompt) {
+            $this->actingAs($manager)
+                ->postJson(route('chat.send'), ['prompt' => $prompt])
+                ->assertOk()
+                ->assertJsonPath('response.status', 'rbac_blocked');
+        }
+
+        // Tier 1: next week's shifts -> auto-commits to shifts table
         $shiftsBefore = Shift::count();
-        $this->actingAs($manager)
+        $this->actingAs($admin)
             ->postJson(route('chat.send'), ['prompt' => "Schedule next week's shifts for Operations"])
             ->assertOk()
             ->assertJsonPath('response.status', 'tier1_auto_executed')
@@ -145,39 +162,31 @@ class AloraPrototypeTest extends TestCase
 
         $this->assertGreaterThan($shiftsBefore, Shift::count());
 
-        // Tier 2: Manager checks attendance anomalies -> creates pending draft
-        $this->actingAs($manager)
+        // Tier 2: attendance anomalies -> creates pending draft
+        $this->actingAs($admin)
             ->postJson(route('chat.send'), ['prompt' => 'Check attendance anomalies for Operations'])
             ->assertOk()
             ->assertJsonPath('response.status', 'tier2_draft_created')
             ->assertJsonPath('response.fuzzy.autonomy_tier', 2);
 
-        // Manager cannot draft payroll (RBAC blocked)
-        $this->actingAs($manager)
-            ->postJson(route('chat.send'), ['prompt' => 'Draft payroll for this month'])
-            ->assertOk()
-            ->assertJsonPath('response.status', 'rbac_blocked');
-
-        // Tier 3: HR Admin drafts payroll -> creates pending HITL escalation + payroll_drafts
+        // Payroll always waits for approval, even with a low score
         $draftsBefore = PayrollDraft::count();
         $res = $this->actingAs($admin)
             ->postJson(route('chat.send'), ['prompt' => 'Draft payroll for this month'])
             ->assertOk()
-            ->assertJsonPath('response.status', 'tier3_hitl_escalated')
-            ->assertJsonPath('response.fuzzy.autonomy_tier', 3);
+            ->assertJsonPath('response.status', 'tier2_draft_created')
+            ->assertJsonPath('response.fuzzy.autonomy_tier', 2);
 
         $this->assertGreaterThan($draftsBefore, PayrollDraft::count());
 
         $actionId = $res->json('response.action_request_id');
         $action = ActionRequest::findOrFail($actionId);
 
-        // Manager cannot approve Tier 3 payroll action
         $this->actingAs($manager)
             ->post(route('actions.approve', $action), ['review_comment' => 'Trying to approve'])
-            ->assertRedirect();
-        $this->assertSame('pending_hitl', $action->fresh()->status);
+            ->assertForbidden();
+        $this->assertSame('pending_approval', $action->fresh()->status);
 
-        // HR Admin approves Tier 3 payroll action
         $this->actingAs($admin)
             ->post(route('actions.approve', $action), ['review_comment' => 'Verified statutory EPF/SOCSO'])
             ->assertRedirect();
@@ -186,10 +195,10 @@ class AloraPrototypeTest extends TestCase
 
     public function test_dashboard_hitl_reject_with_comment(): void
     {
-        $manager = User::where('email', 'manager@alora.demo')->firstOrFail();
+        $admin = User::where('email', 'admin@alora.demo')->firstOrFail();
         $tier2 = ActionRequest::where('status', 'pending_approval')->firstOrFail();
 
-        $this->actingAs($manager)
+        $this->actingAs($admin)
             ->post(route('actions.reject', $tier2), ['review_comment' => 'Employee had approved medical appointment'])
             ->assertRedirect();
 
@@ -201,7 +210,7 @@ class AloraPrototypeTest extends TestCase
     public function test_tier1_leave_reschedule_and_cancel_leave_restores_balance(): void
     {
         $staff = User::where('email', 'staff@alora.demo')->firstOrFail();
-        $manager = User::where('email', 'manager@alora.demo')->firstOrFail();
+        $admin = User::where('email', 'admin@alora.demo')->firstOrFail();
         $tan = Employee::where('employee_code', 'EMP-005')->firstOrFail();
         $initialBalance = (int) $tan->annual_leave_balance;
 
@@ -213,8 +222,8 @@ class AloraPrototypeTest extends TestCase
             ->assertOk()
             ->assertJsonPath('response.status', 'rbac_blocked');
 
-        // Manager records annual leave for Tan Wei Ming on 18 Dec & rebalances Operations shifts
-        $this->actingAs($manager)
+        // HR Admin records annual leave for Tan Wei Ming on 18 Dec & rebalances Operations shifts
+        $this->actingAs($admin)
             ->postJson(route('chat.send'), [
                 'prompt' => 'on 18 december tan wei ming will take an annual leave redo the scheduling for that day',
             ])
@@ -237,7 +246,7 @@ class AloraPrototypeTest extends TestCase
         $this->assertSame(4, Shift::where('department_id', $tan->department_id)->whereDate('shift_date', '2026-12-18')->count());
 
         // Idempotency: re-running same leave prompt does NOT double-deduct
-        $this->actingAs($manager)
+        $this->actingAs($admin)
             ->postJson(route('chat.send'), [
                 'prompt' => 'on 18 december tan wei ming will take an annual leave redo the scheduling for that day',
             ])
@@ -245,7 +254,7 @@ class AloraPrototypeTest extends TestCase
         $this->assertSame($initialBalance - 1, (int) $tan->fresh()->annual_leave_balance);
 
         // Cancel leave prompt refunds +1 annual leave & restores Tan Wei Ming to 18 Dec shift roster
-        $this->actingAs($manager)
+        $this->actingAs($admin)
             ->postJson(route('chat.send'), [
                 'prompt' => 'cancel the leave for tan wei ming on 18 december and rescheduled the shift',
             ])
@@ -268,7 +277,7 @@ class AloraPrototypeTest extends TestCase
         $this->assertSame(5, Shift::where('department_id', $tan->department_id)->whereDate('shift_date', '2026-12-18')->count());
 
         // Idempotency: cancelling again does NOT over-refund
-        $this->actingAs($manager)
+        $this->actingAs($admin)
             ->postJson(route('chat.send'), [
                 'prompt' => 'cancel the leave for tan wei ming on 18 december and rescheduled the shift',
             ])

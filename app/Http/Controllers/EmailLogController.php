@@ -23,7 +23,7 @@ class EmailLogController extends Controller
 
         return view('emails.index', [
             'emails' => $emails,
-            'notifyEmail' => config('mail.alora_notify_email', 'afiqazman48@gmail.com'),
+            'notifyEmail' => config('mail.alora_notify_email'),
             'smtpConfigured' => $smtpConfigured,
         ]);
     }

@@ -16,7 +16,7 @@ class WorkflowMailService
      */
     public function dispatchCoachingApprovedEmail(ActionRequest $actionRequest, User $reviewer): EmailLog
     {
-        $notifyEmail = (string) config('mail.alora_notify_email', 'afiqazman48@gmail.com');
+        $notifyEmail = (string) config('mail.alora_notify_email');
         $flaggedCount = $actionRequest->payload['flagged_count'] ?? count($actionRequest->payload['rows'] ?? []);
 
         return $this->dispatchWorkflowEmail(
@@ -110,6 +110,7 @@ class WorkflowMailService
 
     /**
      * Re-attempt SMTP delivery for a logged email from the Email Outbox.
+     * It goes to the current HR inbox, which can differ from the address the email was first logged for.
      */
     public function resendEmailLog(EmailLog $emailLog): EmailLog
     {
@@ -126,6 +127,8 @@ class WorkflowMailService
 
             return $emailLog->fresh();
         }
+
+        $emailLog->update(['recipient_email' => (string) config('mail.alora_notify_email')]);
 
         try {
             Mail::html($emailLog->body_html, function ($message) use ($emailLog): void {

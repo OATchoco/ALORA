@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AppNotification;
 use App\Models\AuditLog;
+use App\Models\EmailLog;
 use App\Models\StaffRequest;
 use App\Models\User;
 use Carbon\Carbon;
@@ -11,6 +12,7 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -76,6 +78,22 @@ class NetcentricTest extends TestCase
         $this->chat($this->staff, 'hai')->assertJsonPath('response.understood_by', 'Gemini');
 
         Http::assertSent(fn (Request $sent) => $sent['model'] === config('services.gemini.backup_model'));
+    }
+
+    public function test_emails_go_to_the_hr_inbox_and_a_resend_never_uses_an_old_address(): void
+    {
+        config(['mail.default' => 'smtp', 'mail.mailers.smtp' => ['transport' => 'array', 'username' => 'sender', 'password' => 'secret'], 'mail.alora_notify_email' => 'hr-inbox@example.com']);
+
+        $this->chat($this->staff, 'I want to apply annual leave on '.today()->addWeeks(2)->nextWeekday()->format('j F Y').' due to family matters')->assertJsonPath('response.status', 'request_submitted');
+        $emailLog = EmailLog::latest('id')->firstOrFail();
+        $this->assertSame(['hr-inbox@example.com', 'sent'], [$emailLog->recipient_email, $emailLog->delivery_status]);
+
+        $emailLog->update(['recipient_email' => 'old-inbox@example.com']);
+        $this->actingAs(User::where('email', 'admin@alora.demo')->firstOrFail())->post(route('emails.resend', $emailLog))->assertSessionHas('status');
+
+        $this->assertSame('hr-inbox@example.com', $emailLog->fresh()->recipient_email);
+        $recipients = Mail::mailer('smtp')->getSymfonyTransport()->messages()->map(fn ($message) => $message->getEnvelope()->getRecipients()[0]->getAddress())->unique()->values()->all();
+        $this->assertSame(['hr-inbox@example.com'], $recipients);
     }
 
     public function test_policy_answers_use_only_permitted_policies(): void

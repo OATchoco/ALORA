@@ -116,6 +116,6 @@ return [
         'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'ALORA HR Agent')),
     ],
 
-    'alora_notify_email' => env('ALORA_HR_NOTIFY_EMAIL', 'afiqazman48@gmail.com'),
+    'alora_notify_email' => env('ALORA_HR_NOTIFY_EMAIL', 'alora.fyp@gmail.com'),
 
 ];

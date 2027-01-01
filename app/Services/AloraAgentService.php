@@ -47,7 +47,8 @@ class AloraAgentService
         private readonly StaffRequestPromptParser $requestParser,
         private readonly GeminiService $gemini,
         private readonly PayrollService $payroll,
-        private readonly ScheduleComplianceService $compliance
+        private readonly ScheduleComplianceService $compliance,
+        private readonly HrQuestionService $questions
     ) {}
 
     /**
@@ -57,6 +58,11 @@ class AloraAgentService
      */
     public function handlePrompt(User $user, string $prompt): array
     {
+        // A common HR question goes straight to its policy, so it works with and without Gemini
+        if ($topics = $this->questions->topics($user, $prompt)) {
+            return [...$this->handlePolicyRagQuery($user, $prompt, strtolower($prompt), $topics), 'understood_by' => 'Built-in rules'];
+        }
+
         // Gemini reads free wording. The rules below take over when it is not set up or does not answer.
         $fields = $this->gemini->understand($prompt);
         $this->isReadByGemini = $fields !== null;
@@ -92,7 +98,12 @@ class AloraAgentService
             'record_employee_leave' => $this->handleLeaveAndRescheduleAction($user, $prompt, $normalized),
             'schedule_shifts' => $this->handleShiftSchedulingAction($user, $prompt, $normalized),
             'attendance_anomalies' => $this->handleAttendanceAnomalyAction($user, $prompt, $normalized),
-            'policy_question' => $this->handlePolicyRagQuery($user, $prompt, strtolower($prompt.' '.implode(' ', $fields['search_terms']))),
+            'policy_question' => $this->handlePolicyRagQuery(
+                $user,
+                $prompt,
+                strtolower($prompt.' '.implode(' ', $fields['search_terms'])),
+                $this->questions->topics($user, $prompt, implode(' ', $fields['search_terms']))
+            ),
             default => $this->plainReply('other', implode(', ', $user->allowedPolicyScopes()), 'I can help with leave, shift swaps, overtime claims and HR policy questions'.($user->isHrAdmin() ? ', and with rosters, attendance checks and payroll drafts' : '').'. What would you like to do?'),
         };
     }
@@ -1285,8 +1296,10 @@ class AloraAgentService
     /**
      * Pre-Retrieval RBAC-Filtered RAG Policy Q&A.
      * Filters `policy_documents.access_scope` INSIDE the MySQL WHERE clause BEFORE ranking results.
+     *
+     * @param  list<string>  $topics  Policy codes of a common question, which come before the keyword search
      */
-    private function handlePolicyRagQuery(User $user, string $prompt, string $normalized): array
+    private function handlePolicyRagQuery(User $user, string $prompt, string $normalized, array $topics = []): array
     {
         $allowedScopes = $user->allowedPolicyScopes();
         $scopeChecked = implode(', ', $allowedScopes);
@@ -1296,40 +1309,22 @@ class AloraAgentService
 
         $terms = array_values(array_filter(
             preg_split('/[^a-z0-9]+/', $normalized) ?: [],
-            fn (string $w) => strlen($w) >= 3 && ! in_array($w, ['what', 'the', 'for', 'how', 'show', 'about', 'can', 'does', 'this', 'that', 'with'], true)
+            fn (string $w) => strlen($w) >= 3 && ! in_array($w, ['what', 'the', 'for', 'how', 'show', 'about', 'can', 'does', 'this', 'that', 'with', 'berapa', 'hari', 'saya', 'yang', 'untuk', 'boleh', 'macam', 'mana', 'bila', 'apa', 'kena', 'nak', 'policy', 'polisi'], true)
         ));
 
-        $scored = $candidates->map(function (PolicyDocument $doc) use ($terms): array {
-            $haystack = strtolower($doc->title.' '.$doc->category.' '.$doc->keywords.' '.$doc->content);
-            $score = 0;
-            foreach ($terms as $term) {
-                if (str_contains(strtolower($doc->title.' '.$doc->keywords), $term)) {
-                    $score += 3;
-                } elseif (str_contains($haystack, $term)) {
-                    $score += 1;
-                }
-            }
+        $known = $candidates->whereIn('code', $topics)->sortBy(fn (PolicyDocument $doc) => array_search($doc->code, $topics, true));
 
-            return ['doc' => $doc, 'score' => $score];
-        })->sortByDesc('score')->values();
+        $scored = $known->isNotEmpty()
+            ? $known->map(fn (PolicyDocument $doc): array => ['doc' => $doc, 'score' => 1000])->values()
+            : $candidates->map(fn (PolicyDocument $doc): array => ['doc' => $doc, 'score' => $this->policyScore($doc, $terms)])->sortByDesc('score')->values();
 
         $top = $scored->first();
+        $restrictedHit = $known->isNotEmpty() ? null : PolicyDocument::whereNotIn('access_scope', $allowedScopes)
+            ->get(['code', 'title', 'keywords', 'access_scope'])
+            ->first(fn (PolicyDocument $doc) => $this->policyScore($doc, $terms) > ($top['score'] ?? 0));
 
-        // Check if user asked for a restricted policy topic that didn't appear in their allowed scopes
-        if (! $top || $top['score'] === 0) {
-            $restrictedHit = PolicyDocument::whereNotIn('access_scope', $allowedScopes)
-                ->get()
-                ->first(function (PolicyDocument $doc) use ($terms): bool {
-                    $haystack = strtolower($doc->title.' '.$doc->keywords);
-                    foreach ($terms as $term) {
-                        if (str_contains($haystack, $term)) {
-                            return true;
-                        }
-                    }
-
-                    return false;
-                });
-
+        // The question is about a restricted policy when that policy matches better than any the user may read
+        if ($restrictedHit || ! $top || $top['score'] === 0) {
             if ($restrictedHit) {
                 AuditLog::create([
                     'user_id' => $user->id,
@@ -1355,11 +1350,23 @@ class AloraAgentService
                 ];
             }
 
-            // Default helpful guidance with public leave policy fallback
-            $topDoc = $candidates->first();
-        } else {
-            $topDoc = $top['doc'];
+            AuditLog::create([
+                'user_id' => $user->id,
+                'event_type' => 'qa_allowed',
+                'user_role' => $user->role,
+                'intent' => 'policy_qa',
+                'rbac_scope_checked' => $scopeChecked,
+                'status' => 'allowed',
+                'prompt_text' => $prompt,
+                'details' => 'No permitted policy answered this question.',
+            ]);
+
+            return $this->plainReply('policy_qa', $scopeChecked, $this->questions->isMalay($prompt)
+                ? 'Saya tidak jumpa polisi tentang perkara itu. Cuba tanya dengan ayat lain, atau hubungi HR Admin.'
+                : 'I could not find a policy about that. Try other words, or ask HR Admin.');
         }
+
+        $topDoc = $top['doc'];
 
         // HR Admin policies, such as salary bands, are quoted as they are and never sent to Gemini
         $sources = $scored->where('score', '>', 0)->pluck('doc')->where('access_scope', '!=', 'hr_admin')->take(3)->values();
@@ -1384,11 +1391,23 @@ class AloraAgentService
             'rbac_scope_checked' => $scopeChecked,
             'rbac_allowed' => true,
             'fuzzy' => null,
-            'message' => $written['answer'] ?? "{$topDoc->title} [{$topDoc->code} — Scope: {$topDoc->access_scope}]\n\n{$topDoc->content}",
+            'message' => trim(($written['answer'] ?? "{$topDoc->title} [{$topDoc->code} — Scope: {$topDoc->access_scope}]\n\n".$this->questions->inLanguageOf($prompt, $topDoc->content))
+                ."\n\n".$this->questions->ownRecords($user, $topics, $prompt)),
             'table' => null,
             'citations' => $cited->map(fn (PolicyDocument $doc) => "{$doc->code}: {$doc->title} (Scope: {$doc->access_scope})")->values()->all(),
             'action_request_id' => null,
         ];
+    }
+
+    /**
+     * @param  list<string>  $terms
+     */
+    private function policyScore(PolicyDocument $policy, array $terms): int
+    {
+        $heading = strtolower($policy->title.' '.$policy->keywords);
+        $body = strtolower($policy->category.' '.$policy->content);
+
+        return collect($terms)->unique()->sum(fn (string $term) => str_contains($heading, $term) ? 3 : (str_contains($body, $term) ? 1 : 0));
     }
 
     private function isCancelLeaveAndReschedulePrompt(string $normalized): bool

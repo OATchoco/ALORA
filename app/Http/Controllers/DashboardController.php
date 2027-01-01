@@ -84,6 +84,7 @@ class DashboardController extends Controller
     {
         $personal = $this->buildPersonalOverview($user);
         $publicPolicies = PolicyDocument::where('access_scope', 'public')
+            ->where('code', 'not like', 'FAQ-%')
             ->orderBy('code')
             ->get();
 

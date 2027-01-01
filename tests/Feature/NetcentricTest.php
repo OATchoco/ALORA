@@ -85,7 +85,7 @@ class NetcentricTest extends TestCase
             ['answer' => 'Cuti tahunan ialah 14 hari.', 'used_codes' => ['POL-AL-01', 'POL-COMP-01']]
         );
 
-        $this->chat($this->staff, 'berapa hari cuti tahunan saya')
+        $this->chat($this->staff, 'terangkan cuti tahunan')
             ->assertJsonPath('response.message', 'Cuti tahunan ialah 14 hari.')
             ->assertJsonCount(1, 'response.citations');
 

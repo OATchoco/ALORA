@@ -41,6 +41,18 @@ class ChatController extends Controller
                 'color' => 'slate',
             ],
             [
+                'label' => 'Baki Cuti Saya',
+                'prompt' => 'Berapa baki cuti tahunan saya?',
+                'badge' => 'All Roles',
+                'color' => 'slate',
+            ],
+            [
+                'label' => 'Kiraan OT',
+                'prompt' => 'Macam mana kiraan OT untuk hari biasa, hari rehat dan cuti umum?',
+                'badge' => 'All Roles',
+                'color' => 'slate',
+            ],
+            [
                 'label' => "Ahmad's Salary (Pre-Retrieval RBAC Test)",
                 'prompt' => "Show me Ahmad's salary",
                 'badge' => 'HR Admin Only',

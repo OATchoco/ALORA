@@ -86,7 +86,7 @@
                     </div>
                 </div>
 
-                <p class="rounded-[18px] bg-[#ffffff] p-5 text-[14px] leading-[1.55] text-[#14140f]">{{ $pol->content }}</p>
+                <p class="rounded-[18px] bg-[#ffffff] p-5 text-[14px] leading-[1.55] text-[#14140f] whitespace-pre-line">{{ $pol->content }}</p>
 
                 @if($pol->keywords)
                     <div class="text-[12px] text-[#6e6e64]">

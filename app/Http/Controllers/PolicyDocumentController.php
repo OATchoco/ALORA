@@ -19,6 +19,7 @@ class PolicyDocumentController extends Controller
         // Enforce Pre-Retrieval RBAC on Policy list as well!
         $query = PolicyDocument::with('department')
             ->whereIn('access_scope', $allowedScopes)
+            ->orderByRaw("CASE WHEN code LIKE 'FAQ-%' THEN 1 ELSE 0 END")
             ->orderBy('code');
 
         if ($request->filled('access_scope') && in_array($request->string('access_scope')->toString(), $allowedScopes, true)) {

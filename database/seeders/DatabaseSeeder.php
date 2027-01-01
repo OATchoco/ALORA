@@ -179,8 +179,8 @@ class DatabaseSeeder extends Seeder
                 'title' => 'Annual Leave & Medical Leave Policy',
                 'category' => 'leave',
                 'access_scope' => 'public',
-                'keywords' => 'annual leave medical mc entitlement carry forward holiday vacation',
-                'content' => 'Full-time Malaysian employees are entitled to 14 days of Annual Leave (0–2 years service), 16 days (2–5 years), and 18 days (5+ years), plus 14 days of paid Medical Leave (MC) per calendar year in accordance with the Employment Act 1955. Up to 5 unused annual leave days may be carried forward to Q1 of the following year; excess unused leave above 14 days may be eligible for year-end encashment upon HR Admin approval.',
+                'keywords' => 'annual leave medical mc entitlement carry forward holiday vacation cuti tahunan cuti sakit kelayakan',
+                'content' => 'Full-time Malaysian employees are entitled to 14 days of Annual Leave (0–2 years service), 16 days (2–5 years), and 18 days (5+ years), plus paid Medical Leave (MC) of 14 days (under 2 years), 18 days (2 to under 5 years) or 22 days (5+ years) per calendar year, and up to 60 days when hospitalisation is needed, in accordance with the Employment Act 1955. Up to 5 unused annual leave days may be carried forward to Q1 of the following year; excess unused leave above 14 days may be eligible for year-end encashment upon HR Admin approval.',
                 'department_id' => $hrDept->id,
             ],
             [

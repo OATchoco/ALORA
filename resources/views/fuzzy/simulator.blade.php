@@ -1,9 +1,8 @@
 @extends('layouts.app')
 
 @section('title', 'Mamdani Fuzzy Simulator — ALORA')
-@section('eyebrow', 'INTERACTIVE MAMDANI INFERENCE ENGINE')
-@section('heading', 'Fuzzy Autonomy Simulator')
-@section('subheading', 'Adjust the four crisp parameters to observe live fuzzification, fired IF–THEN rules, and centroid defuzzification.')
+@section('heading', 'Fuzzy Simulator')
+@section('subheading', 'Move the four sliders to see the risk score, the tier and the rules behind it.')
 
 @section('content')
 @php
@@ -21,13 +20,13 @@
     };
 @endphp
 
-<div class="grid lg:grid-cols-12 gap-6 items-start">
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
     <!-- Left Column: Warm Parchment Parameter Deck -->
     <section aria-label="Fuzzy input parameters" class="lg:col-span-5 rounded-[28px] bg-[#f5f5eb] p-7 sm:p-9 space-y-7">
         <div class="space-y-1.5">
             <div class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Crisp Inputs</div>
             <h2 class="text-[24px] font-medium tracking-[-0.02em] text-[#14140f]">Inference Parameters</h2>
-            <p class="text-[13px] text-[#6e6e64]">Slide any input or select a preset to call <span class="text-[#14140f] font-medium">POST /fuzzy-simulator/evaluate</span>.</p>
+            <p class="text-[13px] text-[#6e6e64]">Move a slider or choose a preset.</p>
         </div>
 
         <!-- Scenario Presets -->

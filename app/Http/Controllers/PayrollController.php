@@ -9,6 +9,7 @@ use App\Services\AloraAgentService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PayrollController extends Controller
@@ -26,6 +27,17 @@ class PayrollController extends Controller
         'Late Deduction (RM)' => 'late_deduction_rm',
         'Net Pay (RM)' => 'net_salary_rm',
     ];
+
+    public function index(): View
+    {
+        return view('payroll.index', [
+            'batches' => ActionRequest::with(['requestedBy', 'reviewedBy'])
+                ->withCount('payrollDrafts')
+                ->where('action_type', 'payroll_draft')
+                ->latest('id')
+                ->paginate(12),
+        ]);
+    }
 
     /**
      * Started by the Generate Payroll Draft button, after HR Admin confirms.

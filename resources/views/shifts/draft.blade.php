@@ -1,14 +1,11 @@
 @extends('layouts.app')
 
 @section('title', 'Shift Draft Preview — ALORA')
-@section('eyebrow', 'HR RECORDS · SHIFT DRAFT PREVIEW')
 @section('heading', 'Shift Draft for '.$department->name)
 @section('subheading', 'Copied from the previous week into '.$from->format('d M Y').' to '.$from->copy()->addDays(6)->format('d M Y').'. Nothing is saved until you confirm.')
 
 @section('content')
 <div class="space-y-8">
-    @include('partials.crud-nav')
-
     @if($violations)
         <section role="alert" class="rounded-[28px] bg-[#14140f] text-[#f5f5eb] p-7 space-y-3">
             <h2 class="text-[18px] font-medium text-[#beff50]">Blocked by the Employment Act 1955 limits</h2>

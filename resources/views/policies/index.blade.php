@@ -1,14 +1,11 @@
 @extends('layouts.app')
 
 @section('title', 'Policy Documents (RAG) — ALORA')
-@section('eyebrow', 'HR RECORDS · PRE-RETRIEVAL RBAC-RAG CRUD')
-@section('heading', 'HR Policy Knowledge Base')
-@section('subheading', 'Documents are filtered by your permitted RBAC scope. Any policy added or edited by HR Admin is immediately searchable in Agent Chat.')
+@section('heading', 'Policies')
+@section('subheading', 'HR rules you may read. ALORA answers questions from these documents.')
 
 @section('content')
 <div class="space-y-8">
-    @include('partials.crud-nav')
-
     <!-- Filter & Create Toolbar -->
     <div class="flex flex-wrap items-end justify-between gap-4">
         <form method="GET" action="{{ route('policies.index') }}" class="flex-1 min-w-[280px] rounded-[28px] bg-[#f5f5eb] p-5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">

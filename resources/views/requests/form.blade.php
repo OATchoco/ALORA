@@ -1,7 +1,6 @@
 @extends('layouts.app')
 
 @section('title', ($staffRequest->exists ? 'Edit Request' : 'New Request').' — ALORA')
-@section('eyebrow', 'WORKFLOW · STAFF REQUESTS')
 @section('heading', $staffRequest->exists ? 'Edit '.$staffRequest->reference() : 'New Request')
 @section('subheading', 'Choose the type, fill in the details and submit. You can edit or cancel until it has been reviewed.')
 
@@ -14,8 +13,6 @@
     $shiftText = fn ($shift) => $shift->shift_date->format('D, d M Y').' · '.substr($shift->start_time, 0, 5).'–'.substr($shift->end_time, 0, 5);
 @endphp
 <div class="space-y-8 max-w-2xl">
-    @include('partials.crud-nav')
-
     @if(! $employee)
         <p class="rounded-[18px] bg-[#f5f5eb] p-6 text-[14px]">Your account is not linked to an employee profile. Please contact HR Admin.</p>
     @else

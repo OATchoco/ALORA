@@ -1,7 +1,6 @@
 @extends('layouts.app')
 
 @section('title', 'Attendance #'.$attendance->id.' — ALORA')
-@section('eyebrow', 'HR RECORDS · ATTENDANCE RECORD')
 @section('heading', 'Attendance #'.$attendance->id.' · '.$attendance->employee->full_name)
 @section('subheading', $attendance->attendance_date->format('l, d M Y').' · '.$attendance->employee->department->name)
 
@@ -15,8 +14,6 @@
 @endphp
 
 <div class="space-y-8 max-w-3xl">
-    @include('partials.crud-nav')
-
     <div class="flex flex-wrap items-center justify-between gap-4">
         <a href="{{ route('attendance.index') }}" class="text-[14px] font-medium text-[#14140f] border-b border-[#14140f] pb-0.5 hover:opacity-70">
             &larr; Back to Attendance Logs

@@ -1,16 +1,13 @@
 @extends('layouts.app')
 
 @section('title', 'Attendance Logs — ALORA')
-@section('eyebrow', 'HR RECORDS · ATTENDANCE & ANOMALY CRUD')
-@section('heading', 'Attendance Logs')
+@section('heading', 'Attendance')
 @section('subheading', auth()->user()->isHrAdmin()
-    ? 'Live clock-in/out records across all departments. HR Admin has full integrity override access; repeated lateness feeds Tier 2 Anomaly Detection.'
+    ? 'Clock-in and clock-out records of every department.'
     : 'Clock-in and clock-out records of your team. Only HR Admin can add or change them.')
 
 @section('content')
 <div class="space-y-8">
-    @include('partials.crud-nav')
-
     <!-- Real-Time Auto Clock-In / Clock-Out Live Status Strip -->
     @if(auth()->user()->isHrAdmin() && !empty($liveSummary))
         <section aria-label="Real-time attendance auto-sync status" class="rounded-[28px] bg-[#14140f] text-[#f5f5eb] p-6 sm:p-7 space-y-5">

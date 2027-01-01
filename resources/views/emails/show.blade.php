@@ -1,14 +1,11 @@
 @extends('layouts.app')
 
 @section('title', 'Email Preview #'.$emailLog->id.' — ALORA')
-@section('eyebrow', 'HR WORKFLOW · GENERATED FORMAL EMAIL')
 @section('heading', 'Email #'.$emailLog->id)
 @section('subheading', $emailLog->subject)
 
 @section('content')
 <div class="space-y-8 max-w-4xl">
-    @include('partials.crud-nav')
-
     <div class="flex flex-wrap items-center justify-between gap-4">
         <a href="{{ route('emails.index') }}" class="text-[14px] font-medium text-[#14140f] border-b border-[#14140f] pb-0.5">
             &larr; Back to Email Outbox

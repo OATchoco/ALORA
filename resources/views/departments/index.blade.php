@@ -1,16 +1,13 @@
 @extends('layouts.app')
 
 @section('title', 'Departments — ALORA')
-@section('eyebrow', 'HR RECORDS · DEPARTMENT CRUD')
 @section('heading', 'Departments')
-@section('subheading', 'Manage organizational departments, assigned managers, and relational counts across employees, shifts, and policies.')
+@section('subheading', 'Each department, its manager and how many people are in it.')
 
 @section('content')
 <div class="space-y-8">
-    @include('partials.crud-nav')
-
     <div class="flex flex-wrap items-center justify-between gap-4">
-        <div class="text-[14px] text-[#6e6e64]">Showing {{ $departments->count() }} department(s) in MySQL.</div>
+        <div class="text-[14px] text-[#6e6e64]">Showing {{ $departments->count() }} department(s).</div>
         @if(auth()->user()->isHrAdmin())
             <a href="{{ route('departments.create') }}"
                class="px-6 py-3 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium whitespace-nowrap cursor-pointer">

@@ -1,7 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Action #'.$action->id.' — HITL Record — ALORA')
-@section('eyebrow', 'HR GOVERNANCE · ACTION REQUEST DETAIL')
+@section('title', 'Action #'.$action->id.' — ALORA')
 @section('heading', $action->title)
 @section('subheading', 'Action #'.$action->id.' · '.$action->tier_label.' · Risk Score '.number_format((float) $action->risk_score, 2).'/100')
 

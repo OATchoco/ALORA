@@ -1,7 +1,6 @@
 @extends('layouts.app')
 
 @section('title', $staffRequest->reference().' — ALORA')
-@section('eyebrow', 'WORKFLOW · STAFF REQUESTS')
 @section('heading', $staffRequest->typeLabel().' '.$staffRequest->reference())
 @section('subheading', $staffRequest->employee->full_name.' · '.$staffRequest->periodLabel())
 
@@ -17,8 +16,6 @@
     $shiftText = fn ($shift) => $shift ? $shift->shift_date->format('D, d M Y').' · '.substr($shift->start_time, 0, 5).'–'.substr($shift->end_time, 0, 5) : 'Shift deleted';
 @endphp
 <div class="space-y-8 max-w-4xl">
-    @include('partials.crud-nav')
-
     <div class="flex flex-wrap items-center justify-between gap-4">
         <a href="{{ route('requests.index') }}" class="text-[14px] font-medium text-[#14140f] border-b border-[#14140f] pb-0.5">&larr; Back to Requests</a>
         @include('requests.status')

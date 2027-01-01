@@ -1,16 +1,13 @@
 @extends('layouts.app')
 
 @section('title', 'Employees Directory — ALORA')
-@section('eyebrow', 'HR RECORDS · EMPLOYEE CRUD')
-@section('heading', 'Employees Directory')
+@section('heading', 'Employees')
 @section('subheading', auth()->user()->isHrAdmin()
-    ? 'Manage simulated Malaysian HR staff records. Confidential RM salary columns are strictly restricted to HR Admin.'
+    ? 'Everyone in the company. Only HR Admin can see salaries.'
     : 'Profiles of your assigned team. Salaries and profile changes are restricted to HR Admin.')
 
 @section('content')
 <div class="space-y-8">
-    @include('partials.crud-nav')
-
     <!-- Filter & Create Toolbar -->
     <div class="flex flex-wrap items-end justify-between gap-4">
         <form method="GET" action="{{ route('employees.index') }}" class="flex-1 min-w-[280px] rounded-[28px] bg-[#f5f5eb] p-5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">

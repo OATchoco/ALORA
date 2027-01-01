@@ -1,14 +1,11 @@
 @extends('layouts.app')
 
 @section('title', $employee->full_name.' — Employee Profile — ALORA')
-@section('eyebrow', 'HR RECORDS · EMPLOYEE PROFILE')
 @section('heading', $employee->full_name)
 @section('subheading', $employee->employee_code.' · '.$employee->position.' · '.$employee->department->name)
 
 @section('content')
 <div class="space-y-8">
-    @include('partials.crud-nav')
-
     <!-- Top Action Bar -->
     <div class="flex flex-wrap items-center justify-between gap-4">
         <a href="{{ route('employees.index') }}" class="text-[14px] font-medium text-[#14140f] border-b border-[#14140f] pb-0.5 hover:opacity-70">
@@ -106,7 +103,7 @@
                     <span class="px-3 py-1 rounded-full bg-[#beff50] text-[#14140f] text-[10px] font-medium uppercase tracking-[0.1em]">RBAC Protected</span>
                     <h2 class="text-[20px] font-medium text-[#ffffff]">Compensation Hidden</h2>
                     <p class="text-[14px] text-[#b9b9b7] leading-[1.5]">
-                        Individual RM salary and payroll draft figures require HR Admin clearance under ALORA Pre-Retrieval RBAC.
+                        Only HR Admin can see salary and payroll figures.
                     </p>
                 </div>
             @endif

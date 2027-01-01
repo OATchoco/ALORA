@@ -62,6 +62,7 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/action-requests/{actionRequest}/reject', [DashboardController::class, 'reject'])->name('actions.reject');
         Route::post('/action-requests/{actionRequest}/rollback', [DashboardController::class, 'rollback'])->name('actions.rollback');
         Route::delete('/action-requests/{actionRequest}', [DashboardController::class, 'destroyAction'])->name('actions.destroy');
+        Route::get('/payroll', [PayrollController::class, 'index'])->name('payroll.index');
         Route::post('/payroll/draft', [PayrollController::class, 'draft'])->name('payroll.draft');
         Route::get('/payroll/{actionRequest}/export', [PayrollController::class, 'export'])->name('payroll.export');
         Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit.index');

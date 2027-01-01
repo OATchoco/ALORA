@@ -14,6 +14,7 @@
         tailwind.config = {
             theme: {
                 extend: {
+                    screens: { nav: '1100px' },
                     fontFamily: {
                         sans: ['"OTSono"', '"Inter"', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
                     },
@@ -100,161 +101,59 @@
 </a>
 
 @auth
-@php
-    $user = auth()->user();
-    $roleTagClass = match($user->role) {
-        'hr_admin' => 'bg-[#14140f] text-[#beff50]',
-        'manager'  => 'bg-[#f5f5eb] text-[#14140f] border border-[#14140f]',
-        default    => 'bg-[#beff50] text-[#14140f]',
-    };
-@endphp
+@include('partials.sidebar')
+@endauth
 
-<!-- Editorial Single Top Bar -->
-<header class="sticky top-0 z-30 bg-[#ffffff] border-b border-[#d2d2c8]">
-    <div class="max-w-[1200px] mx-auto px-5 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
-        <!-- Typographic Wordmark -->
-        <div class="flex items-center gap-6">
-            <a href="{{ route('chat.index') }}"
-               aria-label="ALORA Home"
-               class="inline-flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] rounded-[8px]">
-                <x-alora-logo variant="dark" size="md" />
-            </a>
-
-            <!-- Primary Ghost Text Nav Links -->
-            @php
-                $activeDemo = $user->email === 'admin2@alora.demo' ? 'hr_admin_peer' : $user->role;
-                $isCrudRoute = request()->routeIs('employees.*', 'policies.*', 'shifts.*', 'attendance.*', 'departments.*', 'requests.*', 'emails.*');
-                $hrRecordsHome = ($user->isManager() || $user->isHrAdmin()) ? route('employees.index') : route('shifts.index');
-            @endphp
-            <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-6">
-                <a href="{{ route('chat.index') }}"
-                   aria-current="{{ request()->routeIs('chat.*') ? 'page' : 'false' }}"
-                   class="py-1 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ request()->routeIs('chat.*') ? 'text-[#14140f] border-b border-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
-                    Agent Chat
-                </a>
-                <a href="{{ route('dashboard') }}"
-                   aria-current="{{ request()->routeIs('dashboard') ? 'page' : 'false' }}"
-                   class="py-1 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ request()->routeIs('dashboard') ? 'text-[#14140f] border-b border-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
-                    {{ $user->isStaff() ? 'My Dashboard' : ($user->isManager() ? 'Team Dashboard' : 'HR Dashboard') }}
-                </a>
-                <a href="{{ $hrRecordsHome }}"
-                   aria-current="{{ $isCrudRoute ? 'page' : 'false' }}"
-                   class="py-1 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ $isCrudRoute ? 'text-[#14140f] border-b border-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
-                    {{ $user->isStaff() ? 'My Records' : 'HR Records' }}
-                </a>
-                @if($user->isHrAdmin())
-                    <a href="{{ route('fuzzy.index') }}"
-                       aria-current="{{ request()->routeIs('fuzzy.*') ? 'page' : 'false' }}"
-                       class="py-1 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ request()->routeIs('fuzzy.*') ? 'text-[#14140f] border-b border-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
-                        Fuzzy Simulator
-                    </a>
-                @endif
-                @if($user->isHrAdmin())
-                    <a href="{{ route('audit.index') }}"
-                       aria-current="{{ request()->routeIs('audit.*') ? 'page' : 'false' }}"
-                       class="py-1 text-[14px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ request()->routeIs('audit.*') ? 'text-[#14140f] border-b border-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
-                        Audit Logs
-                    </a>
-                @endif
-            </nav>
-        </div>
-
-        <!-- Right Notification Bell + Role Switcher + Sign Out -->
-        <div class="flex flex-wrap items-center gap-3">
-            <!-- Live In-App Notification Bell Dropdown -->
-            <div id="notification-bell">@include('partials.notification-bell')</div>
-
-            <!-- Quick Demo Role Switcher Pills -->
-            <div class="hidden sm:flex items-center bg-[#f5f5eb] p-1 rounded-full border border-[#d2d2c8]" role="group" aria-label="Quick demo role switch">
-                @foreach(['staff' => 'Staff', 'manager' => 'Manager', 'hr_admin' => 'HR Admin', 'hr_admin_peer' => 'HR Admin 2'] as $rKey => $rLabel)
-                    <form method="POST" action="{{ route('role.switch') }}">
-                        @csrf
-                        <input type="hidden" name="role" value="{{ $rKey }}">
-                        <button type="submit"
-                                class="px-3 py-1 rounded-full text-[12px] font-medium whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f] {{ $activeDemo === $rKey ? 'bg-[#beff50] text-[#14140f]' : 'text-[#6e6e64] hover:text-[#14140f]' }}">
-                            {{ $rLabel }}
-                        </button>
-                    </form>
-                @endforeach
-            </div>
-
-            <form method="POST" action="{{ route('logout') }}">
-                @csrf
-                <button type="submit"
-                        class="text-[14px] font-medium text-[#14140f] border-b border-[#14140f] pb-0.5 hover:opacity-70 transition-opacity whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
-                    Sign out
-                </button>
-            </form>
-
-            <!-- Mobile Nav Toggle -->
-            <button id="mobile-nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false"
-                    class="md:hidden px-3.5 py-1.5 rounded-full bg-[#f5f5eb] border border-[#d2d2c8] text-[12px] font-medium uppercase tracking-[0.1em] text-[#14140f] cursor-pointer">
+<div class="flex-1 flex flex-col min-w-0 {{ auth()->check() ? 'nav:pl-[256px]' : '' }}">
+@auth
+<!-- Top bar: where you are, role switch and alerts -->
+<header class="sticky top-0 z-30 h-[64px] bg-[#ffffff] border-b border-[#d2d2c8]">
+    <div class="h-full px-4 sm:px-8 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+            <button id="sidebar-open" type="button" aria-controls="sidebar" aria-expanded="false"
+                    class="nav:hidden inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#f5f5eb] border border-[#d2d2c8] text-[13px] font-medium text-[#14140f] cursor-pointer">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
                 Menu
             </button>
+            @if($currentNav)
+                @php $isSubPage = ! request()->routeIs($currentNav['route']); @endphp
+                <nav aria-label="Breadcrumb" class="min-w-0">
+                    <ol class="flex items-center gap-2 text-[13px] text-[#6e6e64] whitespace-nowrap">
+                        <li class="hidden sm:block">{{ $currentNav['section'] }}</li>
+                        <li class="hidden sm:block" aria-hidden="true">/</li>
+                        <li class="{{ $isSubPage ? '' : 'font-medium text-[#14140f] truncate' }}">
+                            @if($isSubPage)
+                                <a href="{{ route($currentNav['route']) }}" class="hover:text-[#14140f] underline underline-offset-4">{{ $currentNav['label'] }}</a>
+                            @else
+                                <span aria-current="page">{{ $currentNav['label'] }}</span>
+                            @endif
+                        </li>
+                        @if($isSubPage)
+                            <li class="hidden sm:block" aria-hidden="true">/</li>
+                            <li class="hidden sm:block max-w-[220px] truncate font-medium text-[#14140f]" aria-current="page">@yield('heading')</li>
+                        @endif
+                    </ol>
+                </nav>
+            @endif
         </div>
-    </div>
 
-    <!-- Mobile Navigation Panel -->
-    <div id="mobile-nav-panel" class="hidden md:hidden border-t border-[#d2d2c8] bg-[#f5f5eb] px-5 py-4 space-y-3">
-        <nav class="flex flex-col gap-2">
-            <a href="{{ route('chat.index') }}" class="text-[15px] font-medium {{ request()->routeIs('chat.*') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">Agent Chat</a>
-            <a href="{{ route('dashboard') }}" class="text-[15px] font-medium {{ request()->routeIs('dashboard') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">{{ $user->isStaff() ? 'My Dashboard' : ($user->isManager() ? 'Team Dashboard' : 'HR Dashboard') }}</a>
-            <a href="{{ $hrRecordsHome }}" class="text-[15px] font-medium {{ $isCrudRoute ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">{{ $user->isStaff() ? 'My Records' : 'HR Records' }}</a>
-            @if($user->isHrAdmin())
-                <a href="{{ route('fuzzy.index') }}" class="text-[15px] font-medium {{ request()->routeIs('fuzzy.*') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">Fuzzy Simulator</a>
-            @endif
-            @if($user->isHrAdmin())
-                <a href="{{ route('audit.index') }}" class="text-[15px] font-medium {{ request()->routeIs('audit.*') ? 'text-[#14140f]' : 'text-[#6e6e64]' }}">Audit Logs</a>
-            @endif
-        </nav>
-        <div class="pt-3 border-t border-[#d2d2c8] flex flex-wrap gap-2">
-            @foreach(['staff' => 'Staff', 'manager' => 'Manager', 'hr_admin' => 'HR Admin', 'hr_admin_peer' => 'HR Admin 2'] as $rKey => $rLabel)
-                <form method="POST" action="{{ route('role.switch') }}">
-                    @csrf
-                    <input type="hidden" name="role" value="{{ $rKey }}">
-                    <button type="submit" class="px-3.5 py-1.5 rounded-full text-[12px] font-medium {{ $activeDemo === $rKey ? 'bg-[#beff50] text-[#14140f]' : 'bg-[#ffffff] text-[#6e6e64] border border-[#d2d2c8]' }}">
-                        {{ $rLabel }}
-                    </button>
-                </form>
-            @endforeach
+        <div class="flex items-center gap-4 shrink-0">
+            <div class="hidden md:block">@include('partials.role-switch')</div>
+            <div id="notification-bell">@include('partials.notification-bell')</div>
         </div>
     </div>
 </header>
-
-<!-- Editorial Page Header Band -->
-<section class="border-b border-[#d2d2c8] bg-[#ffffff]">
-    <div class="max-w-[1200px] mx-auto px-5 sm:px-8 py-8 sm:py-10 flex flex-wrap items-end justify-between gap-6">
-        <div class="space-y-2.5 max-w-2xl">
-            <div class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">
-                @yield('eyebrow', 'ALORA HR GOVERNANCE SYSTEM')
-            </div>
-            <h1 class="text-[32px] sm:text-[40px] font-medium tracking-[-0.03em] leading-[1.06] text-[#14140f]">
-                @yield('heading', 'ALORA Workspace')
-            </h1>
-            <p class="text-[15px] sm:text-[16px] font-normal leading-[1.5] text-[#6e6e64]">
-                @yield('subheading', 'Mamdani Fuzzy Logic Autonomy Control & Pre-Retrieval RBAC-RAG.')
-            </p>
-        </div>
-
-        <!-- Active Identity & Scope Strip -->
-        <div class="bg-[#f5f5eb] rounded-[18px] px-5 py-3.5 flex flex-wrap items-center gap-3">
-            <div>
-                <div class="text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Active Operator</div>
-                <div class="text-[14px] font-medium text-[#14140f] mt-0.5">{{ $user->name }}</div>
-                <div class="text-[12px] font-normal text-[#6e6e64]">Scopes: {{ implode(' · ', $user->allowedPolicyScopes()) }}</div>
-            </div>
-            <span class="px-3 py-1 rounded-full text-[11px] font-medium uppercase tracking-[0.1em] whitespace-nowrap shrink-0 {{ $roleTagClass }}">
-                {{ $user->roleLabel() }}
-            </span>
-        </div>
-    </div>
-</section>
 @endauth
 
 <!-- Main Content Canvas -->
-<main id="main-content" class="flex-1 w-full max-w-[1200px] mx-auto px-5 sm:px-8 py-10 sm:py-12">
+<main id="main-content" class="flex-1 w-full max-w-[1200px] mx-auto px-5 sm:px-8 py-8">
     @auth
         <div id="notification-banner">@include('partials.notification-banner')</div>
+
+        <div class="mb-8 max-w-3xl space-y-1.5">
+            <h1 class="text-[28px] sm:text-[32px] font-medium tracking-[-0.03em] leading-[1.14] text-[#14140f]">@yield('heading')</h1>
+            <p class="text-[15px] leading-[1.5] text-[#6e6e64]">@yield('subheading')</p>
+        </div>
     @endauth
 
     @if(session('status'))
@@ -282,46 +181,40 @@
     @yield('content')
 </main>
 
-<!-- Dark Inverted Editorial Footer (#14140f) -->
-<footer class="bg-[#14140f] text-[#f5f5eb] mt-16">
-    <div class="max-w-[1200px] mx-auto px-5 sm:px-8 py-14 grid sm:grid-cols-3 gap-10">
-        <div class="space-y-3">
-            <div><x-alora-logo variant="light" size="md" /></div>
-            <p class="text-[14px] font-normal text-[#b9b9b7] leading-[1.5]">
-                AI-Powered HR Agent prototype combining deterministic Mamdani Fuzzy Logic Autonomy with Pre-Retrieval RBAC-RAG.
-            </p>
-        </div>
-        <div class="space-y-2.5">
-            <div class="text-[12px] font-medium uppercase tracking-[0.1em] text-[#d2d2c8]">Autonomy Tiers</div>
-            <ul class="space-y-1.5 text-[14px] text-[#f5f5eb]">
-                <li>Tier 1 (0–30) · Autonomous Execution</li>
-                <li>Tier 2 (>30–60) · Draft for Approval</li>
-                <li>Tier 3 (>60) · Human-Only HITL</li>
-            </ul>
-        </div>
-        <div class="space-y-2.5">
-            <div class="text-[12px] font-medium uppercase tracking-[0.1em] text-[#d2d2c8]">Database &amp; Safety</div>
-            <ul class="space-y-1.5 text-[14px] text-[#f5f5eb]">
-                <li>MySQL · alora_hr_mini (InnoDB)</li>
-                <li>100% Simulated MY HR Dataset (RM)</li>
-            </ul>
-        </div>
+<footer class="mt-8 border-t border-[#d2d2c8]">
+    <div class="max-w-[1200px] mx-auto px-5 sm:px-8 py-5 text-[12px] text-[#6e6e64]">
+        ALORA is a prototype. All employees, salaries and records are simulated.
     </div>
 </footer>
+</div>
 
 <script>
-document.addEventListener('DOMContentLoaded', () => {
-    const toggle = document.getElementById('mobile-nav-toggle');
-    const panel = document.getElementById('mobile-nav-panel');
-    if (toggle && panel) {
-        toggle.addEventListener('click', () => {
-            const isHidden = panel.classList.toggle('hidden');
-            toggle.setAttribute('aria-expanded', String(!isHidden));
-        });
-    }
-});
-
 @auth
+// Side bar on small screens
+(() => {
+    const sidebar = document.getElementById('sidebar');
+    const backdrop = document.getElementById('sidebar-backdrop');
+    const openButton = document.getElementById('sidebar-open');
+    const closeButton = document.getElementById('sidebar-close');
+
+    const setOpen = (isOpen) => {
+        sidebar.classList.toggle('hidden', !isOpen);
+        sidebar.classList.toggle('flex', isOpen);
+        backdrop.classList.toggle('hidden', !isOpen);
+        openButton.setAttribute('aria-expanded', String(isOpen));
+        (isOpen ? closeButton : openButton).focus();
+    };
+
+    openButton.addEventListener('click', () => setOpen(true));
+    closeButton.addEventListener('click', () => setOpen(false));
+    backdrop.addEventListener('click', () => setOpen(false));
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && openButton.getAttribute('aria-expanded') === 'true') setOpen(false);
+    });
+
+    sidebar.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+})();
+
 // Check for new alerts every 15 seconds while this tab is visible
 (() => {
     const bell = document.getElementById('notification-bell');

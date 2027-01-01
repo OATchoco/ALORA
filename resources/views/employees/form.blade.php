@@ -1,14 +1,11 @@
 @extends('layouts.app')
 
 @section('title', ($isEdit ? 'Edit Employee' : 'Add Employee').' — ALORA')
-@section('eyebrow', 'HR RECORDS · EMPLOYEE CRUD')
 @section('heading', $isEdit ? 'Edit Employee: '.$employee->employee_code : 'Add New Employee')
-@section('subheading', 'All salary and allowance fields use simulated Malaysian Ringgit (RM) stored in MySQL decimal(10,2).')
+@section('subheading', 'All salary and allowance fields are simulated amounts in Malaysian Ringgit (RM).')
 
 @section('content')
 <div class="space-y-8 max-w-3xl">
-    @include('partials.crud-nav')
-
     <form method="POST" action="{{ $isEdit ? route('employees.update', $employee) : route('employees.store') }}"
           class="rounded-[28px] bg-[#f5f5eb] p-7 sm:p-10 space-y-6">
         @csrf

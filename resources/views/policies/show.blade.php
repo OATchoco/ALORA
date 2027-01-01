@@ -1,9 +1,8 @@
 @extends('layouts.app')
 
 @section('title', $policy->code.' — Policy Document — ALORA')
-@section('eyebrow', 'HR RECORDS · RBAC-RAG POLICY DOCUMENT')
 @section('heading', $policy->title)
-@section('subheading', $policy->code.' · Pre-Retrieval RBAC Scope: '.$policy->access_scope)
+@section('subheading', $policy->code.' · Who may read it: '.$policy->access_scope)
 
 @section('content')
 @php
@@ -15,8 +14,6 @@
 @endphp
 
 <div class="space-y-8 max-w-4xl">
-    @include('partials.crud-nav')
-
     <div class="flex flex-wrap items-center justify-between gap-4">
         <a href="{{ route('policies.index') }}" class="text-[14px] font-medium text-[#14140f] border-b border-[#14140f] pb-0.5 hover:opacity-70">
             &larr; Back to Policies

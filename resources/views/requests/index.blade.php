@@ -1,7 +1,6 @@
 @extends('layouts.app')
 
 @section('title', 'Requests — ALORA')
-@section('eyebrow', 'WORKFLOW · STAFF REQUESTS')
 @section('heading', auth()->user()->isStaff() ? 'My Requests' : 'Staff Requests')
 @section('subheading', 'Leave, shift swap and overtime. Staff submit, the Manager decides, then the roster is updated.')
 
@@ -15,8 +14,6 @@
     $views = auth()->user()->isStaff() ? [] : ['' => 'All', 'review' => "To review ({$reviewCount})", 'mine' => 'My own'];
 @endphp
 <div class="space-y-8">
-    @include('partials.crud-nav')
-
     <div class="flex flex-wrap items-center justify-between gap-4">
         <div class="flex flex-wrap items-center gap-2">
             @foreach($views as $value => $label)

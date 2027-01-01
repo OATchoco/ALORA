@@ -1,7 +1,6 @@
 @extends('layouts.app')
 
 @section('title', 'Telegram Alerts — ALORA')
-@section('eyebrow', 'NOTIFICATIONS')
 @section('heading', 'Telegram Alerts')
 @section('subheading', 'Receive new requests and decisions in your own Telegram chat.')
 

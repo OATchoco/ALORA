@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\AppNotification;
+use App\Services\NavigationService;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -36,9 +37,10 @@ class AppServiceProvider extends ServiceProvider
             $this->migrateDeployedDatabase();
         }
 
-        // Share live in-app notifications with the main layout navbar & pop-up toast
+        // Share live in-app notifications with the main layout top bar & pop-up toast, and the side bar menu
         View::composer('layouts.app', function ($view): void {
             $view->with(AppNotification::summaryFor(auth()->user()));
+            $view->with(app(NavigationService::class)->for(auth()->user()));
         });
     }
 

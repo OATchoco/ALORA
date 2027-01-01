@@ -1,14 +1,11 @@
 @extends('layouts.app')
 
 @section('title', ($isEdit ? 'Edit Department' : 'Add Department').' — ALORA')
-@section('eyebrow', 'HR RECORDS · DEPARTMENT CRUD')
 @section('heading', $isEdit ? 'Edit Department: '.$department->name : 'Add New Department')
-@section('subheading', 'Define organizational code, description, and responsible department manager.')
+@section('subheading', 'Set the code, description and manager of the department.')
 
 @section('content')
 <div class="space-y-8 max-w-2xl">
-    @include('partials.crud-nav')
-
     <form method="POST" action="{{ $isEdit ? route('departments.update', $department) : route('departments.store') }}"
           class="rounded-[28px] bg-[#f5f5eb] p-7 sm:p-10 space-y-5">
         @csrf

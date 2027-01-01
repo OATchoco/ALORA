@@ -1,9 +1,8 @@
 @extends('layouts.app')
 
-@section('title', 'RBAC-RAG Agent Chat — ALORA')
-@section('eyebrow', 'PRE-RETRIEVAL RBAC-RAG & FUZZY ROUTER')
-@section('heading', 'Intelligent HR Agent Chat')
-@section('subheading', 'Test role-scoped policy Q&A, pre-SQL RBAC blocking, and deterministic Mamdani Fuzzy Autonomy.')
+@section('title', 'Ask ALORA — ALORA')
+@section('heading', 'Ask ALORA')
+@section('subheading', 'Ask about HR policy or your own records, or tell ALORA what you need in Malay or English.')
 
 @section('content')
 @php
@@ -15,60 +14,26 @@
     ];
 @endphp
 
-<div class="space-y-8">
-    <!-- Pre-Retrieval MySQL Gate & Quick-Test Prompt Deck -->
-    <section aria-label="RBAC clearance and quick-test prompts" class="rounded-[28px] bg-[#f5f5eb] p-7 sm:p-9 space-y-6">
-        <div class="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-[#d2d2c8]">
-            <div class="space-y-1">
-                <div class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Pre-Retrieval MySQL Gate</div>
-                <div class="text-[18px] font-medium text-[#14140f]">Active Clearance for {{ auth()->user()->roleLabel() }}</div>
-            </div>
+<div class="space-y-5">
+    <!-- Conversation Transcript Container -->
+    <section aria-label="Conversation transcript" class="rounded-[28px] bg-[#f5f5eb] p-5 sm:p-7 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 text-[12px] text-[#6e6e64]">
             <div class="flex flex-wrap items-center gap-2">
+                <span>Policies ALORA may use for {{ auth()->user()->roleLabel() }}:</span>
                 @foreach($allScopes as $scopeKey => $scopeTitle)
                     @php $hasScope = in_array($scopeKey, $allowedScopes, true); @endphp
-                    <span class="px-3.5 py-1.5 rounded-full text-[11px] font-medium uppercase tracking-[0.1em] whitespace-nowrap shrink-0 {{ $hasScope ? 'bg-[#beff50] text-[#14140f]' : 'bg-[#ffffff] text-[#919183] border border-[#d2d2c8]' }}">
-                        {{ $hasScope ? '✓' : '×' }} {{ $scopeKey }}
-                    </span>
+                    <span title="{{ $scopeTitle }}" class="px-2.5 py-0.5 rounded-full font-medium whitespace-nowrap {{ $hasScope ? 'bg-[#beff50] text-[#14140f]' : 'bg-[#ffffff] border border-[#d2d2c8]' }}">{{ $hasScope ? '✓' : '×' }} {{ $scopeKey }}</span>
                 @endforeach
             </div>
+            @if(count($history) > 0)
+                <form method="POST" action="{{ route('chat.clear') }}">
+                    @csrf
+                    <button type="submit" class="text-[13px] font-medium text-[#14140f] border-b border-[#14140f] hover:opacity-70 cursor-pointer">Clear chat</button>
+                </form>
+            @endif
         </div>
 
-        <div class="space-y-3.5">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <div class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Quick-Test Scenarios</div>
-                    <p class="text-[14px] text-[#6e6e64] mt-0.5">Click any chip below to send a live prompt to ALORA.</p>
-                </div>
-                @if(count($history) > 0)
-                    <form method="POST" action="{{ route('chat.clear') }}">
-                        @csrf
-                        <button type="submit"
-                                class="text-[13px] font-medium text-[#14140f] border-b border-[#14140f] pb-0.5 hover:opacity-70 transition-opacity whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
-                            Clear transcript
-                        </button>
-                    </form>
-                @endif
-            </div>
-
-            <div class="flex flex-wrap gap-2.5">
-                @foreach($quickPrompts as $chip)
-                    <form method="POST" action="{{ route('chat.send') }}">
-                        @csrf
-                        <input type="hidden" name="prompt" value="{{ $chip['prompt'] }}">
-                        <button type="submit"
-                                class="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#ffffff] hover:bg-[#beff50] border border-[#d2d2c8] hover:border-[#14140f] text-[13px] font-medium text-[#14140f] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
-                            <span>{{ $chip['prompt'] }}</span>
-                            <span class="px-2.5 py-0.5 rounded-full bg-[#f5f5eb] text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] whitespace-nowrap shrink-0">{{ $chip['badge'] }}</span>
-                        </button>
-                    </form>
-                @endforeach
-            </div>
-        </div>
-    </section>
-
-    <!-- Conversation Transcript Container -->
-    <section aria-label="Conversation transcript" class="rounded-[28px] bg-[#f5f5eb] p-5 sm:p-8 space-y-6">
-        <div id="chat-scroll" class="space-y-6 min-h-[380px] max-h-[620px] overflow-y-auto pr-1">
+        <div id="chat-scroll" class="space-y-6 max-h-[max(320px,calc(100vh-420px))] overflow-y-auto pr-1">
             @forelse($history as $item)
                 @php
                     $res = $item['response'];
@@ -184,7 +149,7 @@
                                 @if(!empty($res['action_request_id']) && in_array($res['status'], ['tier2_draft_created', 'tier3_hitl_escalated']))
                                     <a href="{{ route('dashboard') }}"
                                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
-                                        <span>Review Action #{{ $res['action_request_id'] }} in HITL Queue &rarr;</span>
+                                        <span>Review Action #{{ $res['action_request_id'] }} &rarr;</span>
                                     </a>
                                 @elseif(!empty($res['staff_request_id']))
                                     <a href="{{ route('requests.show', $res['staff_request_id']) }}"
@@ -250,14 +215,9 @@
                     @endif
                 </div>
             @empty
-                <div class="rounded-[28px] bg-[#ffffff] py-16 px-6 text-center max-w-lg mx-auto space-y-3">
-                    <div class="inline-block px-3.5 py-1 rounded-full bg-[#beff50] text-[#14140f] text-[10px] font-medium uppercase tracking-[0.1em]">
-                        Ready · {{ auth()->user()->roleLabel() }}
-                    </div>
-                    <h2 class="text-[24px] font-medium tracking-[-0.02em] text-[#14140f]">Start a governed HR session</h2>
-                    <p class="text-[14px] text-[#6e6e64] leading-[1.5]">
-                        Click any quick-test chip above or type a custom HR policy query or operational request below.
-                    </p>
+                <div class="rounded-[18px] bg-[#ffffff] px-6 py-10 text-center space-y-1">
+                    <h2 class="text-[20px] font-medium tracking-[-0.02em] text-[#14140f]">What do you need today?</h2>
+                    <p class="text-[14px] text-[#6e6e64]">Type below, or click an example question below.</p>
                 </div>
             @endforelse
         </div>
@@ -267,14 +227,39 @@
             @csrf
             <label for="chat-prompt" class="sr-only">Enter HR policy question or action request</label>
             <input id="chat-prompt" type="text" name="prompt" value="{{ old('prompt') }}" required maxlength="500"
-                   placeholder="Ask an HR policy question or request an action (e.g., 'What is the annual leave policy?')..."
+                   placeholder="For example: Berapa baki cuti tahunan saya?"
                    class="flex-1 rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-4 py-3 text-[15px] placeholder:text-[#919183] focus:border-[#14140f] focus:outline-none">
             <button type="submit"
                     class="rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[15px] font-medium px-7 py-3 whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
-                Send prompt &rarr;
+                Send &rarr;
             </button>
         </form>
     </section>
+
+    <!-- Example prompts, open until the first message -->
+    <details class="group rounded-[28px] border border-[#d2d2c8]" @if(count($history) === 0) open @endif>
+        <summary class="list-none cursor-pointer px-6 py-4 flex items-center justify-between gap-4 text-[15px] font-medium text-[#14140f] rounded-[28px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
+            Example questions
+            <span class="text-[13px] border-b border-[#14140f] group-open:hidden">Show</span>
+            <span class="text-[13px] border-b border-[#14140f] hidden group-open:inline">Hide</span>
+        </summary>
+        <div class="px-6 pb-6 space-y-5">
+            @foreach(collect($quickPrompts)->groupBy('badge') as $badge => $chips)
+                <div class="space-y-2">
+                    <div class="text-[13px] text-[#6e6e64]">{{ $badge === 'All Roles' ? 'Anyone can ask' : 'HR Admin only. ALORA blocks other roles' }}</div>
+                    <div class="flex flex-wrap gap-2">
+                        @foreach($chips as $chip)
+                            <form method="POST" action="{{ route('chat.send') }}">
+                                @csrf
+                                <input type="hidden" name="prompt" value="{{ $chip['prompt'] }}">
+                                <button type="submit" class="px-4 py-2 rounded-[18px] text-left bg-[#f5f5eb] hover:bg-[#beff50] text-[13px] font-medium text-[#14140f] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">{{ $chip['prompt'] }}</button>
+                            </form>
+                        @endforeach
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    </details>
 </div>
 @endsection
 

@@ -1,14 +1,11 @@
 @extends('layouts.app')
 
 @section('title', ($isEdit ? 'Edit Shift' : 'Schedule Shift').' — ALORA')
-@section('eyebrow', 'HR RECORDS · SHIFT ROSTER CRUD')
 @section('heading', $isEdit ? 'Edit Shift #'.$shift->id : 'Schedule Manual Shift')
 @section('subheading', 'Assign employee working hours and statutory break duration.')
 
 @section('content')
 <div class="space-y-8 max-w-2xl">
-    @include('partials.crud-nav')
-
     <form method="POST" action="{{ $isEdit ? route('shifts.update', $shift) : route('shifts.store') }}"
           class="rounded-[28px] bg-[#f5f5eb] p-7 sm:p-10 space-y-5">
         @csrf

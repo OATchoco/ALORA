@@ -1,9 +1,8 @@
 @extends('layouts.app')
 
 @section('title', 'Audit Logs — ALORA')
-@section('eyebrow', 'IMMUTABLE MYSQL GOVERNANCE RECORD')
-@section('heading', 'System Audit Trail')
-@section('subheading', 'Filter every RBAC-RAG policy query, pre-retrieval block, Tier 1–3 execution, and HITL decision.')
+@section('heading', 'Audit Logs')
+@section('subheading', 'Who did what, and when: questions, blocked requests, automatic actions and approvals.')
 
 @section('content')
 <div class="space-y-8">

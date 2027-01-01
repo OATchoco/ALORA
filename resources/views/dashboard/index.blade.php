@@ -1,83 +1,32 @@
 @extends('layouts.app')
 
-@section('title', 'HR Dashboard & HITL Queue — ALORA')
-@section('eyebrow', auth()->user()->isHrAdmin() ? 'AUTONOMY TELEMETRY & HUMAN-IN-THE-LOOP' : 'TEAM APPROVALS · MANAGER VIEW')
-@section('heading', auth()->user()->isHrAdmin() ? 'HR Governance Dashboard' : 'Team Dashboard')
+@section('title', (auth()->user()->isHrAdmin() ? 'HR Dashboard' : 'Team Dashboard').' — ALORA')
+@section('heading', auth()->user()->isHrAdmin() ? 'HR Dashboard' : 'Team Dashboard')
 @section('subheading', auth()->user()->isHrAdmin()
-    ? 'Review pending requests, approve or reject drafts, and follow what ALORA has done.'
-    : 'Approve or reject leave, shift swap and overtime requests from your team, and see your own records.')
+    ? 'What needs your decision, and what ALORA has done.'
+    : 'Requests from your team that need your decision, and your own records.')
 
 @section('content')
-<div class="space-y-12">
+<div class="space-y-10">
     @if(auth()->user()->isHrAdmin())
-    <!-- 4-Column Tonal KPI Strip (Lime -> Parchment -> Charcoal -> Off-Black) -->
-    <section aria-label="Key governance metrics" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div class="rounded-[28px] bg-[#beff50] p-7 flex flex-col justify-between gap-6">
-            <div class="flex items-center justify-between gap-2">
-                <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#14140f]">Auto-Executed</span>
-                <span class="px-2.5 py-0.5 rounded-full bg-[#14140f] text-[#beff50] text-[10px] font-medium uppercase tracking-[0.1em] whitespace-nowrap">Tier 1</span>
+    @php
+        $kpiCards = [
+            ['Drafts to approve', 'pending_drafts', 'Tier 2', 'bg-[#beff50] text-[#14140f]'],
+            ['High risk to review', 'hitl_escalations', 'Tier 3', 'bg-[#14140f] text-[#f5f5eb]'],
+            ['Done automatically', 'auto_executed', 'Tier 1', 'bg-[#f5f5eb] text-[#14140f]'],
+            ['Blocked', 'blocked', 'RBAC & policy', 'bg-[#f5f5eb] text-[#14140f]'],
+        ];
+    @endphp
+    <section aria-label="Summary" class="grid grid-cols-2 xl:grid-cols-4 gap-4">
+        @foreach($kpiCards as [$label, $key, $tag, $surface])
+            <div class="rounded-[18px] px-5 py-4 {{ $surface }}">
+                <div class="text-[32px] font-medium tracking-[-0.03em] leading-none tabular-nums">{{ $kpis[$key] }}</div>
+                <div class="text-[14px] font-medium mt-2">{{ $label }}</div>
+                <div class="text-[12px] opacity-80">{{ $tag }}</div>
             </div>
-            <div>
-                <div class="text-[48px] font-medium tracking-[-0.03em] leading-none tabular-nums text-[#14140f]">{{ $kpis['auto_executed'] }}</div>
-                <div class="text-[13px] text-[#14140f]/80 mt-2">{{ $kpis['scheduled_shifts'] }} shifts committed in MySQL</div>
-            </div>
-        </div>
-
-        <div class="rounded-[28px] bg-[#f5f5eb] p-7 flex flex-col justify-between gap-6">
-            <div class="flex items-center justify-between gap-2">
-                <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Pending Drafts</span>
-                <span class="px-2.5 py-0.5 rounded-full bg-[#ffffff] border border-[#d2d2c8] text-[#14140f] text-[10px] font-medium uppercase tracking-[0.1em] whitespace-nowrap">Tier 2</span>
-            </div>
-            <div>
-                <div class="text-[48px] font-medium tracking-[-0.03em] leading-none tabular-nums text-[#14140f]">{{ $kpis['pending_drafts'] }}</div>
-                <div class="text-[13px] text-[#6e6e64] mt-2">Awaiting HR Admin approval</div>
-            </div>
-        </div>
-
-            <div class="rounded-[28px] bg-[#30302a] text-[#f5f5eb] p-7 flex flex-col justify-between gap-6">
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#d2d2c8]">HITL Escalations</span>
-                    <span class="px-2.5 py-0.5 rounded-full bg-[#beff50] text-[#14140f] text-[10px] font-medium uppercase tracking-[0.1em] whitespace-nowrap">Tier 3</span>
-                </div>
-                <div>
-                    <div class="text-[48px] font-medium tracking-[-0.03em] leading-none tabular-nums text-[#ffffff]">{{ $kpis['hitl_escalations'] }}</div>
-                    <div class="text-[13px] text-[#d2d2c8] mt-2">High risk or unclear requests</div>
-                </div>
-            </div>
-        <div class="rounded-[28px] bg-[#14140f] text-[#f5f5eb] p-7 flex flex-col justify-between gap-6">
-            <div class="flex items-center justify-between gap-2">
-                <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#d2d2c8]">Blocked</span>
-                <span class="px-2.5 py-0.5 rounded-full bg-[#30302a] text-[#beff50] text-[10px] font-medium uppercase tracking-[0.1em] whitespace-nowrap">RBAC &amp; policy</span>
-            </div>
-            <div>
-                <div class="text-[48px] font-medium tracking-[-0.03em] leading-none tabular-nums text-[#beff50]">{{ $kpis['blocked'] }}</div>
-                <div class="text-[13px] text-[#b9b9b7] mt-2">Stopped before any data changed</div>
-            </div>
-        </div>
+        @endforeach
     </section>
-
     @endif
-
-    @if(!empty($personal['employee']))
-        <hr class="border-[#d2d2c8]">
-
-        <!-- Personal Self-Service Overview (Visible to All Staff Including Manager & HR Admin) -->
-        <div class="space-y-6">
-            <div class="flex flex-wrap items-end justify-between gap-3">
-                <div class="space-y-1">
-                    <div class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">My Personal Portal · {{ $personal['employee']->employee_code }} · {{ $personal['employee']->department->name }}</div>
-                    <h2 class="text-[28px] font-medium tracking-[-0.03em] leading-[1.14] text-[#14140f]">My Salary, Leave &amp; Shifts</h2>
-                </div>
-                <span class="px-3.5 py-1 rounded-full bg-[#f5f5eb] border border-[#d2d2c8] text-[#14140f] text-[11px] font-medium uppercase tracking-[0.1em]">
-                    {{ $personal['employee']->full_name }}
-                </span>
-            </div>
-
-            @include('dashboard.partials.personal-overview', $personal)
-        </div>
-    @endif
-
-    <hr class="border-[#d2d2c8]">
 
     <!-- Staff requests waiting for this user's decision -->
     @if($staffRequestsToReview->isNotEmpty())
@@ -110,55 +59,39 @@
                 </article>
             @endforeach
         </section>
-
-        <hr class="border-[#d2d2c8]">
+    @else
+        <p class="rounded-[18px] bg-[#f5f5eb] px-6 py-4 text-[14px] text-[#6e6e64]">No staff requests are waiting for you.</p>
     @endif
 
     @if(auth()->user()->isHrAdmin())
     <!-- HITL Approval Queue -->
-    <section aria-label="HITL Approval Queue" class="space-y-6">
+    <section aria-label="Waiting for approval" class="space-y-6">
         <div class="flex flex-wrap items-end justify-between gap-4">
-            <div class="space-y-1.5">
-                <div class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Governance Review</div>
-                <h2 class="text-[28px] font-medium tracking-[-0.03em] leading-[1.14] text-[#14140f]">Human-in-the-Loop Approval Queue</h2>
-                <p class="text-[14px] text-[#6e6e64]">
-                    Nothing below has been carried out yet. Payroll and attendance reports always wait here, whatever their risk score is.
-                </p>
+            <div class="space-y-1">
+                <h2 class="text-[24px] font-medium tracking-[-0.02em] text-[#14140f]">Waiting for Approval ({{ $pendingActions->count() }})</h2>
+                <p class="text-[14px] text-[#6e6e64]">Nothing here has been carried out yet. Open one to see the details, then approve or reject it.</p>
             </div>
-            <a href="{{ route('chat.index') }}"
-               class="inline-flex items-center gap-2 px-6 py-3 rounded-[28px] bg-[#beff50] hover:bg-[#b2f542] text-[#14140f] text-[14px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
-                + Trigger action in chat
-            </a>
-            <form method="POST" action="{{ route('payroll.draft') }}" onsubmit="return confirm('Generate the payroll draft for ' + this.month.value + '? Nothing is paid, and it waits for approval.');" class="flex items-end gap-2.5">
-                @csrf
-                <div>
-                    <label for="payroll-month" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] mb-1">Pay Period</label>
-                    <input id="payroll-month" name="month" type="month" required value="{{ now()->format('Y-m') }}" max="{{ now()->format('Y-m') }}" class="rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3 py-2 text-[13px] focus:border-[#14140f] focus:outline-none">
-                </div>
-                <button type="submit" class="px-5 py-2.5 rounded-[28px] bg-[#14140f] hover:bg-[#30302a] text-[#ffffff] text-[13px] font-medium whitespace-nowrap cursor-pointer">Generate Payroll Draft</button>
-            </form>
+            <a href="{{ route('payroll.index') }}" class="text-[13px] font-medium text-[#14140f] border-b border-[#14140f] pb-0.5">Go to Payroll &rarr;</a>
         </div>
 
         @forelse($pendingActions as $action)
             @php $isTier3 = $action->autonomy_tier === 3; @endphp
-            <article class="rounded-[28px] bg-[#f5f5eb] p-7 sm:p-9 space-y-6">
-                <div class="flex flex-wrap items-start justify-between gap-4">
-                    <div class="space-y-2.5 max-w-3xl">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span class="px-3.5 py-1 rounded-full text-[11px] font-medium uppercase tracking-[0.1em] whitespace-nowrap {{ $isTier3 ? 'bg-[#14140f] text-[#beff50]' : 'bg-[#ffffff] text-[#14140f] border border-[#14140f]' }}">
-                                {{ $action->tier_label }}
-                            </span>
-                            <span class="px-3 py-1 rounded-full bg-[#ffffff] border border-[#d2d2c8] text-[11px] font-medium uppercase tracking-[0.1em] tabular-nums text-[#14140f] whitespace-nowrap">
-                                Risk {{ number_format((float) $action->risk_score, 2) }}/100
-                            </span>
-                            <span class="text-[12px] text-[#6e6e64]">Action #{{ $action->id }} · Requested by {{ $action->requestedBy->name }}</span>
+            <details class="group rounded-[28px] bg-[#f5f5eb]" @if($loop->first) open @endif>
+                <summary class="list-none cursor-pointer px-7 py-5 flex items-center justify-between gap-4 rounded-[28px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
+                    <div class="space-y-2 min-w-0">
+                        <h3 class="text-[18px] font-medium tracking-[-0.02em] leading-[1.25] text-[#14140f]">{{ $action->title }}</h3>
+                        <div class="flex flex-wrap items-center gap-2 text-[12px] text-[#6e6e64]">
+                            <span class="px-3 py-0.5 rounded-full font-medium whitespace-nowrap {{ $isTier3 ? 'bg-[#14140f] text-[#beff50]' : 'bg-[#ffffff] text-[#14140f] border border-[#14140f]' }}">{{ $action->tier_label }}</span>
+                            <span class="tabular-nums">Risk {{ number_format((float) $action->risk_score, 2) }}/100 · Action #{{ $action->id }} · Requested by {{ $action->requestedBy->name }}</span>
                         </div>
-                        <h3 class="text-[22px] font-medium tracking-[-0.02em] leading-[1.2] text-[#14140f]">{{ $action->title }}</h3>
-                        <p class="text-[14px] text-[#6e6e64] leading-[1.5]">{{ $action->summary }}</p>
                     </div>
-                    <a href="{{ route('actions.show', $action) }}" class="px-4 py-1.5 rounded-full bg-[#ffffff] hover:bg-[#beff50] border border-[#d2d2c8] hover:border-[#14140f] text-[12px] font-medium text-[#14140f] whitespace-nowrap shrink-0 transition-colors">
-                        View Details
-                    </a>
+                    <span class="shrink-0 text-[13px] font-medium text-[#14140f] border-b border-[#14140f] group-open:hidden">Open</span>
+                    <span class="shrink-0 text-[13px] font-medium text-[#14140f] border-b border-[#14140f] hidden group-open:inline">Close</span>
+                </summary>
+                <div class="px-7 pb-7 space-y-6">
+                <div class="flex flex-wrap items-start justify-between gap-4">
+                    <p class="max-w-3xl text-[14px] text-[#6e6e64] leading-[1.5]">{{ $action->summary }}</p>
+                    <a href="{{ route('actions.show', $action) }}" class="text-[13px] font-medium text-[#14140f] border-b border-[#14140f] whitespace-nowrap">Full details</a>
                 </div>
 
                 <!-- Draft Preview Table -->
@@ -190,7 +123,7 @@
 
                     @if(!empty($action->payload['total_net_rm']))
                         <div class="rounded-[18px] bg-[#30302a] text-[#f5f5eb] px-6 py-4 flex flex-wrap items-center justify-between gap-3">
-                            <span class="text-[13px] font-normal text-[#d2d2c8]">Simulated Batch Total Net Pay (Draft Only — Zero Live Disbursement)</span>
+                            <span class="text-[13px] font-normal text-[#d2d2c8]">Total net pay (draft only, nothing is paid)</span>
                             <span class="text-[20px] font-medium tabular-nums text-[#beff50] whitespace-nowrap">RM {{ number_format((float) $action->payload['total_net_rm'], 2) }}</span>
                         </div>
                     @endif
@@ -219,7 +152,7 @@
                 </details>
 
                 <!-- Approve / Reject Action Forms -->
-                    <div class="grid md:grid-cols-2 gap-4 pt-5 border-t border-[#d2d2c8]">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-5 border-t border-[#d2d2c8]">
                         <form method="POST" action="{{ route('actions.approve', $action) }}" class="space-y-2">
                             @csrf
                             <label for="approve-note-{{ $action->id }}" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Approval Note (Optional)</label>
@@ -246,21 +179,20 @@
                             </div>
                         </form>
                     </div>
-            </article>
+                </div>
+            </details>
         @empty
             <div class="rounded-[28px] bg-[#f5f5eb] p-10 text-center space-y-2">
-                <div class="text-[18px] font-medium text-[#14140f]">HITL Queue is clear</div>
-                <p class="text-[14px] text-[#6e6e64]">All pending drafts and escalations have been reviewed. Trigger a new action from Agent Chat to test again.</p>
+                <div class="text-[18px] font-medium text-[#14140f]">Nothing is waiting for approval</div>
+                <p class="text-[14px] text-[#6e6e64]">New drafts from ALORA, payroll and attendance checks appear here.</p>
             </div>
         @endforelse
     </section>
 
-    <hr class="border-[#d2d2c8]">
-
     <!-- Recently Executed & Reviewed Actions -->
     <section aria-label="Recent processed actions" class="space-y-4">
         <div class="flex items-center justify-between">
-            <h2 class="text-[22px] font-medium tracking-[-0.02em] text-[#14140f]">Recently Executed &amp; Reviewed Actions</h2>
+            <h2 class="text-[22px] font-medium tracking-[-0.02em] text-[#14140f]">Recent Actions</h2>
             <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Latest {{ $recentActions->count() }}</span>
         </div>
 
@@ -317,6 +249,18 @@
             </table>
         </div>
     </section>
+    @endif
+
+    @if(!empty($personal['employee']))
+        <!-- Own records, closed by default for HR Admin because approvals come first -->
+        <details class="group border-t border-[#d2d2c8] pt-6" @if(auth()->user()->isManager()) open @endif>
+            <summary class="list-none cursor-pointer flex items-center justify-between gap-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14140f]">
+                <h2 class="text-[24px] font-medium tracking-[-0.02em] text-[#14140f]">My Own Pay, Leave &amp; Shifts</h2>
+                <span class="text-[13px] font-medium border-b border-[#14140f] group-open:hidden">Show</span>
+                <span class="text-[13px] font-medium border-b border-[#14140f] hidden group-open:inline">Hide</span>
+            </summary>
+            <div class="pt-6 space-y-6">@include('dashboard.partials.personal-overview', $personal)</div>
+        </details>
     @endif
 </div>
 @endsection

@@ -1,14 +1,11 @@
 @extends('layouts.app')
 
 @section('title', ($isEdit ? 'Edit Attendance' : 'Log Attendance').' — ALORA')
-@section('eyebrow', 'HR RECORDS · ATTENDANCE CRUD')
 @section('heading', $isEdit ? 'Edit Attendance #'.$attendance->id : 'Log Attendance Record')
 @section('subheading', 'Late minutes are calculated automatically when Actual Clock-In is after Scheduled In.')
 
 @section('content')
 <div class="space-y-8 max-w-2xl">
-    @include('partials.crud-nav')
-
     <form method="POST" action="{{ $isEdit ? route('attendance.update', $attendance) : route('attendance.store') }}"
           class="rounded-[28px] bg-[#f5f5eb] p-7 sm:p-10 space-y-5">
         @csrf

@@ -1,15 +1,12 @@
 @extends('layouts.app')
 
 @section('title', 'Statutory Rates — ALORA')
-@section('eyebrow', 'HR RECORDS · STATUTORY RATES')
 @section('heading', 'Statutory Rates')
 @section('subheading', 'Employee share of EPF, SOCSO and EIS used by the payroll draft. Rates are for Malaysian employees below 60 years old.')
 
 @section('content')
 @php $th = 'px-4 py-3.5 text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] whitespace-nowrap'; @endphp
 <div class="space-y-8">
-    @include('partials.crud-nav')
-
     <div class="flex flex-wrap items-center justify-between gap-4">
         <p class="text-[14px] text-[#6e6e64] max-w-2xl">When a rate changes, enter an end date on the old one and add the new one. Drafts that already exist keep their amounts. Income tax (PCB) and LINDUNG 24 Jam are not calculated.</p>
         <a href="{{ route('statutory-rates.create') }}"

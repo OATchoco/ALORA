@@ -7,7 +7,6 @@ use App\Models\AttendanceLog;
 use App\Models\AuditLog;
 use App\Models\Employee;
 use App\Models\PayrollDraft;
-use App\Models\PolicyDocument;
 use App\Models\Shift;
 use App\Models\StaffRequest;
 use App\Models\User;
@@ -77,17 +76,12 @@ class DashboardController extends Controller
 
     /**
      * Personal Employee Self-Service Dashboard for Staff users.
-     * Shows ONLY the logged-in employee's own leave, shifts, attendance, public policies,
+     * Shows ONLY the logged-in employee's own leave, shifts, attendance, requests,
      * and dynamic Month-to-Date (MTD) accrued salary based on working days completed up to today.
      */
     private function staffDashboard(User $user): View
     {
         $personal = $this->buildPersonalOverview($user);
-        $publicPolicies = PolicyDocument::where('access_scope', 'public')
-            ->where('code', 'not like', 'FAQ-%')
-            ->orderBy('code')
-            ->get();
-
         $myRequests = StaffRequest::with('swapWithEmployee')
             ->where('employee_id', $user->employee?->id)
             ->latest('id')
@@ -95,7 +89,6 @@ class DashboardController extends Controller
             ->get();
 
         return view('dashboard.staff', array_merge($personal, [
-            'publicPolicies' => $publicPolicies,
             'myRequests' => $myRequests,
         ]));
     }

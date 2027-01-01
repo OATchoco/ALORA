@@ -1,14 +1,11 @@
 @extends('layouts.app')
 
 @section('title', 'Shift #'.$shift->id.' — ALORA')
-@section('eyebrow', 'HR RECORDS · SHIFT DETAILS')
 @section('heading', 'Shift #'.$shift->id.' · '.ucfirst($shift->shift_type))
 @section('subheading', $shift->shift_date->format('l, d M Y').' · '.$shift->employee->full_name)
 
 @section('content')
 <div class="space-y-8 max-w-3xl">
-    @include('partials.crud-nav')
-
     <div class="flex flex-wrap items-center justify-between gap-4">
         <a href="{{ route('shifts.index') }}" class="text-[14px] font-medium text-[#14140f] border-b border-[#14140f] pb-0.5 hover:opacity-70">
             &larr; Back to Shifts

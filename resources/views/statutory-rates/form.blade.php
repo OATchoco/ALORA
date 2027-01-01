@@ -1,7 +1,6 @@
 @extends('layouts.app')
 
 @section('title', ($isEdit ? 'Edit Statutory Rate' : 'Add Statutory Rate').' — ALORA')
-@section('eyebrow', 'HR RECORDS · STATUTORY RATES')
 @section('heading', $isEdit ? 'Edit Statutory Rate' : 'Add Statutory Rate')
 @section('subheading', 'Copy the figures from the official KWSP or PERKESO table and keep the link to it.')
 
@@ -20,8 +19,6 @@
     ];
 @endphp
 <div class="space-y-8 max-w-2xl">
-    @include('partials.crud-nav')
-
     <form method="POST" action="{{ $isEdit ? route('statutory-rates.update', $rate) : route('statutory-rates.store') }}" class="rounded-[28px] bg-[#f5f5eb] p-7 sm:p-10 space-y-5">
         @csrf
         @if($isEdit) @method('PUT') @endif

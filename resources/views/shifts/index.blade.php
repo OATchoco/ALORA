@@ -1,9 +1,8 @@
 @extends('layouts.app')
 
 @section('title', 'Weekly Shift Roster — ALORA')
-@section('eyebrow', auth()->user()->isStaff() ? 'MY RECORDS · WEEKLY SHIFT BOARD' : 'HR RECORDS · WEEKLY SHIFT ROSTER BOARD')
-@section('heading', 'Weekly Shift Roster')
-@section('subheading', 'Visual weekly schedule board (Mon–Sun) for the shifts you may see, with daily scheduled hours and OFF blocks.')
+@section('heading', 'Shift Roster')
+@section('subheading', 'Who works when, one week at a time.')
 
 @section('content')
 @php
@@ -17,8 +16,6 @@
 @endphp
 
 <div class="space-y-8">
-    @include('partials.crud-nav')
-
     <!-- Top Week Navigation + Department Filter + Schedule CTA -->
     <section aria-label="Roster week navigation and filters" class="rounded-[28px] bg-[#f5f5eb] p-6 sm:p-7 space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[#d2d2c8]">
@@ -289,7 +286,7 @@
                 <div class="text-[15px] font-medium text-[#14140f]">No shifts generated for this week yet.</div>
                 <p class="text-[13px] text-[#6e6e64]">
                     @if($canManage)
-                        Go to Agent Chat and click <strong>"Schedule next week's shifts for Operations"</strong> (Tier 1 Auto) or add shifts manually.
+                        Open Ask ALORA and click <strong>"Schedule next week's shifts for Operations"</strong> (Tier 1 Auto) or add shifts manually.
                     @else
                         Ask your Operations Manager or HR Admin to generate shifts for this week.
                     @endif
@@ -297,7 +294,7 @@
             </div>
             @if($canManage)
                 <a href="{{ route('chat.index') }}" class="px-5 py-2.5 rounded-[28px] bg-[#beff50] text-[#14140f] text-[13px] font-medium whitespace-nowrap">
-                    Auto-Generate in Agent Chat &rarr;
+                    Generate with Ask ALORA &rarr;
                 </a>
             @endif
         </div>
@@ -308,7 +305,7 @@
         <section aria-label="Shift CRUD management table" class="rounded-[28px] border border-[#d2d2c8] bg-[#ffffff] overflow-hidden">
             <div class="px-6 py-4 border-b border-[#d2d2c8] bg-[#f5f5eb] flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Shift Records (CRUD Management)</span>
+                    <span class="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e6e64]">Shift Records</span>
                 </div>
                 <span class="text-[12px] font-medium tabular-nums text-[#14140f]">{{ $shifts->total() }} total shift record(s)</span>
             </div>

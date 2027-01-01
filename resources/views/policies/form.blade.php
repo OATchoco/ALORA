@@ -1,14 +1,11 @@
 @extends('layouts.app')
 
 @section('title', ($isEdit ? 'Edit Policy' : 'Add Policy').' — ALORA')
-@section('eyebrow', 'HR RECORDS · PRE-RETRIEVAL RBAC-RAG CRUD')
 @section('heading', $isEdit ? 'Edit Policy: '.$policy->code : 'Add New HR Policy')
-@section('subheading', 'Assign the RBAC access_scope so ALORA filters this document before MySQL retrieval in Agent Chat.')
+@section('subheading', 'Choose who may read it. ALORA uses the policy in its answers straight away.')
 
 @section('content')
 <div class="space-y-8 max-w-3xl">
-    @include('partials.crud-nav')
-
     <form method="POST" action="{{ $isEdit ? route('policies.update', $policy) : route('policies.store') }}"
           class="rounded-[28px] bg-[#f5f5eb] p-7 sm:p-10 space-y-5">
         @csrf
@@ -23,7 +20,7 @@
             </div>
 
             <div>
-                <label for="access_scope" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] mb-1.5">Pre-Retrieval RBAC Scope</label>
+                <label for="access_scope" class="block text-[10px] font-medium uppercase tracking-[0.1em] text-[#6e6e64] mb-1.5">Who May Read It (RBAC Scope)</label>
                 <select id="access_scope" name="access_scope" required class="w-full rounded-[8px] bg-[#ffffff] text-[#000000] border border-[#d2d2c8] px-3.5 py-2.5 text-[14px] focus:border-[#14140f] focus:outline-none">
                     <option value="public" @selected(old('access_scope', $policy->access_scope) === 'public')>public (All roles)</option>
                     <option value="manager" @selected(old('access_scope', $policy->access_scope) === 'manager')>manager (Manager &amp; HR Admin)</option>

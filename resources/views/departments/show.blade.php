@@ -1,14 +1,11 @@
 @extends('layouts.app')
 
 @section('title', $department->name.' — Department — ALORA')
-@section('eyebrow', 'HR RECORDS · DEPARTMENT OVERVIEW')
 @section('heading', $department->name)
 @section('subheading', $department->code.' · '.($department->description ?: 'Organizational department record'))
 
 @section('content')
 <div class="space-y-8">
-    @include('partials.crud-nav')
-
     <div class="flex flex-wrap items-center justify-between gap-4">
         <a href="{{ route('departments.index') }}" class="text-[14px] font-medium text-[#14140f] border-b border-[#14140f] pb-0.5 hover:opacity-70">
             &larr; Back to Departments

@@ -96,6 +96,19 @@ class NetcentricTest extends TestCase
         $this->assertSame(['hr-inbox@example.com'], $recipients);
     }
 
+    public function test_older_logged_emails_move_to_the_hr_inbox(): void
+    {
+        config(['mail.alora_notify_email' => 'hr-inbox@example.com']);
+        $values = ['recipient_name' => 'HR Admin', 'subject' => 'Leave', 'mailer_driver' => 'smtp', 'delivery_status' => 'sent'];
+        $old = EmailLog::create([...$values, 'recipient_email' => 'personal@example.com', 'body_html' => '<p>To personal@example.com</p>', 'body_text' => 'To personal@example.com']);
+        $current = EmailLog::create([...$values, 'recipient_email' => 'hr-inbox@example.com', 'body_html' => '<p>Unchanged</p>', 'body_text' => 'Unchanged']);
+
+        (require database_path('migrations/2027_01_02_025134_move_logged_emails_to_the_hr_inbox.php'))->up();
+
+        $this->assertSame(['hr-inbox@example.com', '<p>To hr-inbox@example.com</p>', 'To hr-inbox@example.com', 'sent'], array_values($old->fresh()->only(['recipient_email', 'body_html', 'body_text', 'delivery_status'])));
+        $this->assertSame('<p>Unchanged</p>', $current->fresh()->body_html);
+    }
+
     public function test_policy_answers_use_only_permitted_policies(): void
     {
         $this->fakeGemini(

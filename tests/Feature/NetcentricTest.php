@@ -100,12 +100,14 @@ class NetcentricTest extends TestCase
     {
         config(['mail.alora_notify_email' => 'hr-inbox@example.com']);
         $values = ['recipient_name' => 'HR Admin', 'subject' => 'Leave', 'mailer_driver' => 'smtp', 'delivery_status' => 'sent'];
-        $old = EmailLog::create([...$values, 'recipient_email' => 'personal@example.com', 'body_html' => '<p>To personal@example.com</p>', 'body_text' => 'To personal@example.com']);
+        $old = EmailLog::create([...$values, 'recipient_email' => 'personal@example.com', 'body_html' => '<p>To personal@example.com</p>', 'body_text' => 'To personal@example.com', 'error_message' => 'Add MAIL_PASSWORD in .env to deliver live to personal@example.com.']);
         $current = EmailLog::create([...$values, 'recipient_email' => 'hr-inbox@example.com', 'body_html' => '<p>Unchanged</p>', 'body_text' => 'Unchanged']);
 
         (require database_path('migrations/2027_01_02_025134_move_logged_emails_to_the_hr_inbox.php'))->up();
+        (require database_path('migrations/2027_01_02_025457_remove_the_old_address_from_email_log_errors.php'))->up();
 
         $this->assertSame(['hr-inbox@example.com', '<p>To hr-inbox@example.com</p>', 'To hr-inbox@example.com', 'sent'], array_values($old->fresh()->only(['recipient_email', 'body_html', 'body_text', 'delivery_status'])));
+        $this->assertStringNotContainsString('personal@example.com', $old->fresh()->toJson());
         $this->assertSame('<p>Unchanged</p>', $current->fresh()->body_html);
     }
 

@@ -165,6 +165,15 @@ class PayrollTest extends TestCase
         $this->actingAs($this->staff)->get(route('dashboard'))->assertOk()->assertSee('My Payslips')->assertSee('2027-01');
     }
 
+    public function test_a_month_without_a_year_is_the_latest_one_that_has_started(): void
+    {
+        $this->actingAs($this->admin)->postJson(route('chat.send'), ['prompt' => 'Draft payroll for November'])->assertOk()->assertJsonPath('response.status', 'tier2_draft_created');
+        $this->assertTrue(PayrollDraft::where('period_lock', '2026-11')->exists());
+
+        $this->postJson(route('chat.send'), ['prompt' => 'Draft payroll for November 2027'])->assertOk()->assertJsonPath('response.status', 'allowed');
+        $this->assertFalse(PayrollDraft::where('period_lock', '2027-11')->exists());
+    }
+
     private function draftPayroll(): TestResponse
     {
         return $this->actingAs($this->admin)->postJson(route('chat.send'), ['prompt' => 'Draft payroll for this month'])->assertOk();

@@ -1263,7 +1263,7 @@ class AloraAgentService
     }
 
     /**
-     * This month, unless the message names another one.
+     * This month, unless the message names another one. A month without a year is the latest one that has started.
      */
     private function payrollMonth(string $prompt): Carbon
     {
@@ -1274,7 +1274,9 @@ class AloraAgentService
         }
 
         if (preg_match('/'.self::MONTH_NAMES.'(?:\s+(\d{4}))?/i', $prompt, $match)) {
-            return Carbon::parse("1 {$match[1]} ".($match[2] ?? $month->year));
+            $named = Carbon::parse("1 {$match[1]} ".($match[2] ?? $month->year));
+
+            return ! isset($match[2]) && $named->isAfter($month) ? $named->subYear() : $named;
         }
 
         return $month;
